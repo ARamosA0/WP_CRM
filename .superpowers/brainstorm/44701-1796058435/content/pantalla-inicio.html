@@ -1,0 +1,134 @@
+<style>
+  .phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.5rem; align-items: start; }
+  .pick { cursor: pointer; border: 2px solid transparent; border-radius: 22px; padding: 10px; transition: all .15s; }
+  .pick:hover { border-color: var(--accent); }
+  .pick.selected { border-color: var(--selected-border); background: var(--selected-bg); }
+  .pick-title { display: flex; gap: .6rem; align-items: center; margin: 0 0 .5rem .25rem; }
+  .pick-title .letter { background: var(--bg-tertiary); color: var(--text-secondary); width: 1.6rem; height: 1.6rem; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .8rem; }
+  .pick.selected .pick-title .letter { background: var(--accent); color: #fff; }
+  .pick-title h3 { margin: 0; font-size: 1rem; }
+  .pick-desc { font-size: .82rem; color: var(--text-secondary); margin: 0 0 .75rem .25rem; min-height: 3.6em; }
+
+  .phone { width: 270px; height: 540px; margin: 0 auto; border: 8px solid #1d1d1f; border-radius: 30px; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #1d1d1f; font-size: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+  .p-top { background: #0f6e56; color: #fff; padding: 10px 12px 8px; }
+  .p-top .biz { font-weight: 600; font-size: 13px; }
+  .p-top .sub { font-size: 10px; opacity: .8; }
+  .p-body { flex: 1; overflow: hidden; background: #f6f7f8; }
+  .p-nav { display: flex; justify-content: space-around; border-top: 1px solid #e2e2e2; padding: 6px 0 8px; background: #fff; font-size: 9.5px; color: #777; }
+  .p-nav div { text-align: center; }
+  .p-nav .on { color: #0f6e56; font-weight: 600; }
+  .p-nav .ico { display: block; font-size: 15px; line-height: 1.2; }
+
+  .chips { display: flex; gap: 5px; padding: 8px 10px; background: #fff; border-bottom: 1px solid #eee; }
+  .chip { padding: 3px 8px; border-radius: 12px; background: #eef1f2; font-size: 10px; white-space: nowrap; }
+  .chip.on { background: #0f6e56; color: #fff; }
+  .chip.warn { background: #fdecea; color: #b42318; }
+
+  .row { display: flex; gap: 8px; padding: 8px 10px; background: #fff; border-bottom: 1px solid #f0f0f0; align-items: center; }
+  .av { width: 34px; height: 34px; border-radius: 50%; background: #cfe3dc; display: flex; align-items: center; justify-content: center; font-weight: 600; color: #0f6e56; flex-shrink: 0; font-size: 11px; }
+  .row .mid { flex: 1; min-width: 0; }
+  .row .name { font-weight: 600; font-size: 11.5px; display: flex; align-items: center; gap: 4px; }
+  .row .msg { color: #666; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .right { text-align: right; font-size: 9.5px; color: #999; flex-shrink: 0; }
+  .badge { display: inline-block; background: #25a36f; color: #fff; border-radius: 9px; padding: 0 5px; font-size: 9px; margin-top: 2px; }
+  .tag { font-size: 8.5px; padding: 1px 5px; border-radius: 4px; font-weight: 500; }
+  .t-new { background: #e3f0ff; color: #1d5fbf; }
+  .t-neg { background: #fff3dc; color: #a15c00; }
+  .t-con { background: #efe8ff; color: #5b3cc4; }
+  .t-win { background: #e1f5ea; color: #137a46; }
+  .late { color: #b42318; font-weight: 600; }
+
+  .stages { display: flex; gap: 0; background: #fff; border-bottom: 1px solid #eee; }
+  .stage { flex: 1; text-align: center; padding: 7px 0 6px; font-size: 9.5px; color: #777; border-bottom: 2px solid transparent; }
+  .stage b { display: block; font-size: 13px; color: #1d1d1f; }
+  .stage.on { border-bottom-color: #0f6e56; color: #0f6e56; }
+  .lead { background: #fff; margin: 8px 10px; border-radius: 8px; padding: 8px 10px; border: 1px solid #ececec; }
+  .lead .l1 { display: flex; justify-content: space-between; font-weight: 600; font-size: 11.5px; }
+  .lead .l2 { color: #555; font-size: 10.5px; margin: 3px 0; }
+  .lead .l3 { display: flex; justify-content: space-between; font-size: 9.5px; color: #999; }
+  .lead .amt { color: #137a46; font-weight: 600; }
+  .hint { text-align: center; font-size: 9.5px; color: #999; padding: 4px; }
+
+  .hello { padding: 10px 12px 4px; font-size: 13px; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 10px 8px; }
+  .tile { background: #fff; border-radius: 8px; padding: 7px 6px; text-align: center; border: 1px solid #ececec; }
+  .tile b { display: block; font-size: 17px; }
+  .tile span { font-size: 9px; color: #666; }
+  .tile.red b { color: #b42318; }
+  .tile.amb b { color: #a15c00; }
+  .tile.blu b { color: #1d5fbf; }
+  .sec { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; color: #888; padding: 4px 12px; }
+  .task { background: #fff; margin: 0 10px 6px; border-radius: 8px; padding: 8px 10px; border-left: 3px solid #ccc; }
+  .task.red { border-left-color: #d64535; }
+  .task.amb { border-left-color: #e3a008; }
+  .task.blu { border-left-color: #3b82f6; }
+  .task .t1 { font-weight: 600; font-size: 11px; }
+  .task .t2 { color: #666; font-size: 10px; margin: 2px 0 5px; }
+  .btn { display: inline-block; background: #0f6e56; color: #fff; border-radius: 5px; padding: 3px 8px; font-size: 9.5px; }
+  .btn.ghost { background: #eef1f2; color: #333; }
+</style>
+
+<h2>¿Qué debería ver el dueño al abrir la app?</h2>
+<p class="subtitle">Tres ideas para la pantalla de inicio en el celular, con una zapatería como ejemplo. Toca la que más se parezca a cómo trabaja tu cliente (puedes elegir una y decirme qué le cambiarías).</p>
+
+<div class="phones">
+
+  <!-- A: Chats primero -->
+  <div class="pick" data-choice="a-chats" onclick="toggleSelect(this)">
+    <div class="pick-title"><div class="letter">A</div><h3>Chats primero</h3></div>
+    <p class="pick-desc">Se parece a WhatsApp: la lista de conversaciones. Cada chat muestra en qué etapa va el cliente y avisa cuando alguien lleva rato esperando.</p>
+    <div class="phone">
+      <div class="p-top"><div class="biz">Zapatería Lupita</div><div class="sub">WhatsApp conectado · 2 vendedores</div></div>
+      <div class="chips"><span class="chip on">Todos</span><span class="chip warn">Sin responder 3</span><span class="chip">Míos</span><span class="chip">Ganados</span></div>
+      <div class="p-body">
+        <div class="row"><div class="av">MG</div><div class="mid"><div class="name">María González <span class="tag t-new">Nuevo</span></div><div class="msg">¿Tienen botas negras talla 38?</div></div><div class="right"><span class="late">hace 2 h</span><br><span class="badge">2</span></div></div>
+        <div class="row"><div class="av">JR</div><div class="mid"><div class="name">Juan Ramírez <span class="tag t-neg">Negociación</span></div><div class="msg">Si me lo deja en 650 paso el sábado</div></div><div class="right"><span class="late">hace 40 min</span><br><span class="badge">1</span></div></div>
+        <div class="row"><div class="av">AL</div><div class="mid"><div class="name">Ana López <span class="tag t-new">Nuevo</span></div><div class="msg">Hola, vi su anuncio de zapatos escolares</div></div><div class="right">10:12<br><span class="badge">1</span></div></div>
+        <div class="row"><div class="av">CP</div><div class="mid"><div class="name">Carlos Pérez <span class="tag t-con">Contactado</span></div><div class="msg">Tú: Le mando fotos de los modelos 👟</div></div><div class="right">9:40</div></div>
+        <div class="row"><div class="av">RS</div><div class="mid"><div class="name">Rosa Sánchez <span class="tag t-win">Ganado</span></div><div class="msg">Gracias, ya los recogí 🙌</div></div><div class="right">Ayer</div></div>
+        <div class="row"><div class="av">LM</div><div class="mid"><div class="name">Luis Martínez <span class="tag t-con">Contactado</span></div><div class="msg">Tú: Sí, hacemos compostura de suela</div></div><div class="right">Ayer</div></div>
+      </div>
+      <div class="p-nav"><div class="on"><span class="ico">💬</span>Chats</div><div><span class="ico">📊</span>Clientes</div><div><span class="ico">⏰</span>Pendientes</div><div><span class="ico">☰</span>Más</div></div>
+    </div>
+  </div>
+
+  <!-- B: Embudo primero -->
+  <div class="pick" data-choice="b-embudo" onclick="toggleSelect(this)">
+    <div class="pick-title"><div class="letter">B</div><h3>Clientes por etapa</h3></div>
+    <p class="pick-desc">La pantalla principal es el embudo de ventas: se elige una etapa y aparecen sus clientes con lo que buscan. Para abrir el chat, se toca la tarjeta del cliente.</p>
+    <div class="phone">
+      <div class="p-top"><div class="biz">Zapatería Lupita</div><div class="sub">Mis clientes</div></div>
+      <div class="stages"><div class="stage on"><b>5</b>Nuevo</div><div class="stage"><b>3</b>Contactado</div><div class="stage"><b>2</b>Negociación</div><div class="stage"><b>8</b>Ganado</div></div>
+      <div class="p-body">
+        <div class="lead"><div class="l1"><span>María González</span><span class="late">2 h sin respuesta</span></div><div class="l2">Busca botas negras talla 38</div><div class="l3"><span>WhatsApp · Hoy 8:15</span><span class="amt">~$900</span></div></div>
+        <div class="lead"><div class="l1"><span>Ana López</span><span style="color:#999;font-weight:400;font-size:9.5px">10:12</span></div><div class="l2">Zapatos escolares, 2 pares (tallas 22 y 25)</div><div class="l3"><span>Vino del anuncio de Facebook</span><span class="amt">~$1,100</span></div></div>
+        <div class="lead"><div class="l1"><span>Pedro Ortiz</span><span style="color:#999;font-weight:400;font-size:9.5px">Ayer</span></div><div class="l2">Pregunta por horario y ubicación</div><div class="l3"><span>WhatsApp</span><span></span></div></div>
+        <div class="lead"><div class="l1"><span>Sofía Díaz</span><span style="color:#999;font-weight:400;font-size:9.5px">Ayer</span></div><div class="l2">Tenis blancos para niña</div><div class="l3"><span>WhatsApp</span><span class="amt">~$500</span></div></div>
+        <div class="hint">← desliza una tarjeta para moverla de etapa →</div>
+      </div>
+      <div class="p-nav"><div><span class="ico">💬</span>Chats</div><div class="on"><span class="ico">📊</span>Clientes</div><div><span class="ico">⏰</span>Pendientes</div><div><span class="ico">☰</span>Más</div></div>
+    </div>
+  </div>
+
+  <!-- C: Mi día -->
+  <div class="pick" data-choice="c-mi-dia" onclick="toggleSelect(this)">
+    <div class="pick-title"><div class="letter">C</div><h3>Lo que tengo que hacer hoy</h3></div>
+    <p class="pick-desc">Una lista de pendientes: a quién contestar, a quién darle seguimiento y qué clientes llegaron nuevos. Cada pendiente tiene un botón para resolverlo.</p>
+    <div class="phone">
+      <div class="p-top"><div class="biz">Zapatería Lupita</div><div class="sub">Lunes 30 de noviembre</div></div>
+      <div class="p-body">
+        <div class="hello">Buenos días, Lupita 👋</div>
+        <div class="tiles"><div class="tile red"><b>3</b><span>sin responder</span></div><div class="tile amb"><b>2</b><span>seguimientos</span></div><div class="tile blu"><b>5</b><span>clientes nuevos</span></div></div>
+        <div class="sec">Contestar ya</div>
+        <div class="task red"><div class="t1">María González · hace 2 h</div><div class="t2">“¿Tienen botas negras talla 38?”</div><span class="btn">Responder</span></div>
+        <div class="task red"><div class="t1">Juan Ramírez · hace 40 min</div><div class="t2">Pide precio final: “si me lo deja en 650…”</div><span class="btn">Responder</span></div>
+        <div class="sec">Dar seguimiento</div>
+        <div class="task amb"><div class="t1">Carlos Pérez · no contesta desde el viernes</div><div class="t2">Le mandaste fotos de 3 modelos</div><span class="btn">Escribirle</span> <span class="btn ghost">Mañana</span></div>
+        <div class="sec">Nuevos</div>
+        <div class="task blu"><div class="t1">Ana López · del anuncio de Facebook</div><div class="t2">Zapatos escolares, 2 pares</div><span class="btn">Ver chat</span></div>
+      </div>
+      <div class="p-nav"><div class="on"><span class="ico">☀️</span>Hoy</div><div><span class="ico">💬</span>Chats</div><div><span class="ico">📊</span>Clientes</div><div><span class="ico">☰</span>Más</div></div>
+    </div>
+  </div>
+
+</div>
