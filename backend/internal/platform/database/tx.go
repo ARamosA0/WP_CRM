@@ -107,6 +107,14 @@ func (m *TxManager) InOrgTx(ctx context.Context, orgID uuid.UUID, fn func(ctx co
 	return m.run(ctx, orgID, fn)
 }
 
+// InTransaction reports whether ctx carries a transaction of this manager's
+// pool, opened by InTx or InOrgTx. Code that must write inside the caller's
+// unit of work, such as the event outbox, refuses to run without one.
+func (m *TxManager) InTransaction(ctx context.Context) bool {
+	_, ok := m.current(ctx)
+	return ok
+}
+
 func (m *TxManager) current(ctx context.Context) (*txState, bool) {
 	st, ok := ctx.Value(txKey{m.pool}).(*txState)
 	return st, ok
