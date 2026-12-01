@@ -41,17 +41,23 @@ func (s *Server) Routes() []string {
 	return slices.Clone(s.routes)
 }
 
-// internalErrorBody is sent when a response value cannot be encoded.
+// internalErrorBody is the body of every generic 500 response. It never
+// reveals the cause of the failure.
 const internalErrorBody = `{"error":{"code":"internal","message":"Ocurrió un error inesperado. Intenta de nuevo."}}` + "\n"
+
+// writeInternalError responds 500 with internalErrorBody.
+func writeInternalError(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write([]byte(internalErrorBody))
+}
 
 // WriteJSON writes v as a JSON response with the given status code. If v
 // cannot be encoded, it responds 500 with the generic internal error instead.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(internalErrorBody))
+		writeInternalError(w)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
