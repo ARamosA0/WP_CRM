@@ -32,9 +32,13 @@ type area int
 const (
 	// areaExternal: standard library and third-party packages.
 	areaExternal area = iota
-	// areaUnstructured: module packages outside internal/ and cmd/
-	// (tests/, migrations/, the module root...). They have no rules.
+	// areaUnstructured: module packages outside internal/, cmd/ and tests/
+	// (api/, migrations/, the module root, any new top-level folder). They
+	// are not composition roots, so R7 applies to them.
 	areaUnstructured
+	// areaTests: packages under tests/. They are the composition root of the
+	// tests and may import anything.
+	areaTests
 	// areaInternal: packages under internal/ outside the known areas. They
 	// are not composition roots, so R7 applies to them.
 	areaInternal
@@ -55,15 +59,22 @@ type location struct {
 }
 
 func locate(module, path string) location {
+	if path == module {
+		return location{area: areaUnstructured}
+	}
 	rel, ok := strings.CutPrefix(path, module+"/")
 	if !ok {
 		return location{area: areaExternal}
 	}
 	seg := strings.Split(rel, "/")
-	if seg[0] == "cmd" {
+	switch seg[0] {
+	case "cmd":
 		return location{area: areaCmd}
-	}
-	if seg[0] != "internal" {
+	case "tests":
+		return location{area: areaTests}
+	case "internal":
+		// Classified below by its second segment.
+	default:
 		return location{area: areaUnstructured}
 	}
 	if len(seg) < 2 {
@@ -89,12 +100,23 @@ func locate(module, path string) location {
 	return location{area: areaInternal}
 }
 
-// rule returns the rule broken by a package at from importing a package at
-// to, or "" when the import is allowed. When several rules apply, the one
+// infrastructureLibs are import path prefixes the domain layer must not use
+// (part of R2). They match as plain prefixes on purpose, so sibling packages
+// such as github.com/jackc/pgxlisten are caught too.
+var infrastructureLibs = []string{
+	"database/sql",
+	"net/http",
+	"github.com/jackc/pgx",
+	"github.com/pressly/goose",
+	"github.com/testcontainers",
+}
+
+// rule returns the rule broken by a package at from importing imp, located
+// at to, or "" when the import is allowed. When several rules apply, the one
 // with the lowest number is reported.
-func rule(from, to location) string {
+func rule(from, to location, imp string) string {
 	if to.area == areaExternal {
-		return ""
+		return externalRule(from, imp)
 	}
 	var r string
 	switch from.area {
@@ -113,17 +135,35 @@ func rule(from, to location) string {
 	return r
 }
 
-// compositionRule applies R7: only cmd/ and internal/workers/ connect
-// modules. Any other structured package that imports a module from outside
-// it (R1 and R5 cover modules, platform and shared), or that imports cmd/ or
-// internal/workers/ and so inherits their wiring, breaks it.
-func compositionRule(from, to location) string {
-	switch from.area {
-	case areaModules, areaPlatform, areaShared, areaInternal:
-	default:
+// externalRule checks imports from outside the Go module (standard library
+// and third-party packages). They are allowed, except infrastructure
+// libraries in the domain layer (R2).
+func externalRule(from location, imp string) string {
+	if from.area != areaModules || from.layer != "domain" {
 		return ""
 	}
-	if to.area == areaWorkers || to.area == areaCmd || (from.area == areaInternal && to.area == areaModules) {
+	for _, prefix := range infrastructureLibs {
+		if strings.HasPrefix(imp, prefix) {
+			return "R2"
+		}
+	}
+	return ""
+}
+
+// compositionRule applies R7: only cmd/ and internal/workers/ connect
+// modules (tests/ does the same for the tests). Any other package that
+// imports a module from outside it (R1 and R5 already cover modules,
+// platform and shared), or that imports cmd/, internal/workers/ or tests/
+// and so inherits their wiring, breaks it.
+func compositionRule(from, to location) string {
+	switch from.area {
+	case areaCmd, areaWorkers, areaTests:
+		return ""
+	}
+	if to.area == areaWorkers || to.area == areaCmd || to.area == areaTests {
+		return "R7"
+	}
+	if (from.area == areaInternal || from.area == areaUnstructured) && to.area == areaModules {
 		return "R7"
 	}
 	return ""
@@ -156,13 +196,14 @@ func moduleRule(from, to location) string {
 }
 
 // Check returns the violations of the dependency rules in pkgs. module is the
-// Go module path; packages outside it are external and always allowed.
+// Go module path; packages outside it are external and allowed everywhere
+// except, for infrastructure libraries, in the domain layer.
 func Check(module string, pkgs []Pkg) []Violation {
 	var out []Violation
 	for _, pkg := range pkgs {
 		from := locate(module, pkg.Path)
 		for _, imp := range pkg.Imports {
-			if r := rule(from, locate(module, imp)); r != "" {
+			if r := rule(from, locate(module, imp), imp); r != "" {
 				out = append(out, Violation{Pkg: pkg.Path, Import: imp, Rule: r})
 			}
 		}
@@ -175,6 +216,11 @@ func Check(module string, pkgs []Pkg) []Violation {
 
 // LoadPackages runs "go list -json ./..." in dir and returns every package
 // with the imports of its non-test files.
+//
+// Only the default build context is inspected: the current GOOS and GOARCH
+// and no build tags (besides any set through GOFLAGS). Imports in files
+// excluded by build constraints, for example //go:build integration, are not
+// checked.
 func LoadPackages(t *testing.T, dir string) []Pkg {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports", "./...")
