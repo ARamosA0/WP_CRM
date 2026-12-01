@@ -15,7 +15,14 @@ import (
 //
 // A call made with a context that already carries a transaction joins it
 // instead of opening another one: the outermost call commits or rolls back
-// everything.
+// everything. There are no savepoints: if a nested call fails and the outer
+// fn ignores its error, the outermost call still commits whatever was
+// written, so callers must propagate errors.
+//
+// The context given to fn is valid only until the outermost call returns.
+// Afterwards, work done with it fails with an error instead of running
+// outside a transaction, so it must not be kept (for example, by a goroutine
+// that outlives fn).
 type Runner interface {
 	// InTx runs fn in a transaction without an organization: business
 	// tables protected by row-level security show no rows and reject writes.

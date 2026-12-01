@@ -56,6 +56,11 @@ type txState struct {
 // it is safe for concurrent use: each outermost call takes its own connection
 // and transaction. The transaction in a context must not be used by several
 // goroutines at once.
+//
+// Event handlers and periodic jobs must not be wrapped in InTx by whoever
+// runs them (the event dispatcher, the job runner): a handler opens its own
+// transaction, and its InOrgTx(org) inside an InTx without an organization
+// would fail with ErrOrganizationMismatch.
 type TxManager struct {
 	pool *pgxpool.Pool
 }
@@ -67,6 +72,9 @@ func NewTxManager(pool *pgxpool.Pool) *TxManager {
 
 // Q returns the transaction carried by ctx, or the pool when there is none.
 // Queries on the pool run without an organization.
+//
+// The context given to fn is valid only until the outermost call returns;
+// afterwards its queries fail with pgx.ErrTxClosed and never run on the pool.
 func (m *TxManager) Q(ctx context.Context) Querier {
 	if st, ok := m.current(ctx); ok {
 		return st.tx
@@ -124,10 +132,14 @@ func (m *TxManager) run(ctx context.Context, org uuid.UUID, fn func(ctx context.
 		}
 	}()
 
+	// Always set, also to '' (no organization): a session-level value left
+	// on the pooled connection by a raw set_config must not leak in.
+	setting := ""
 	if org != uuid.Nil {
-		if _, err := t.Exec(ctx, `select set_config('app.organization_id', $1, true)`, org.String()); err != nil {
-			return fmt.Errorf("fijar el negocio de la transacción: %w", err)
-		}
+		setting = org.String()
+	}
+	if _, err := t.Exec(ctx, `select set_config('app.organization_id', $1, true)`, setting); err != nil {
+		return fmt.Errorf("fijar el negocio de la transacción: %w", err)
 	}
 	if err := fn(context.WithValue(ctx, txKey{m.pool}, &txState{tx: t, org: org})); err != nil {
 		return err
