@@ -29,8 +29,9 @@ test-unit:
 	cd backend && go test -short ./...
 
 # Corre todas las pruebas, incluidas las de integración (requiere Docker).
+# -count=1: siempre contra Docker real, nunca un resultado de la caché.
 test-integration:
-	cd backend && go test ./...
+	cd backend && go test -count=1 ./...
 
 # Aplica las migraciones con MIGRATIONS_DATABASE_URL (ver .env.example).
 migrate:

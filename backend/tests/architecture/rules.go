@@ -1,5 +1,6 @@
 // Package architecture checks the backend dependency rules R1–R7 (design
-// document, section 7.2) over the import graph reported by go list.
+// document, section 7.2), plus R8 (test libraries such as testcontainers
+// only under tests/), over the import graph reported by go list.
 package architecture
 
 import (
@@ -135,16 +136,36 @@ func rule(from, to location, imp string) string {
 	return r
 }
 
+// testLibs are import path prefixes reserved to tests/ (R8).
+var testLibs = []string{
+	"github.com/testcontainers/",
+}
+
 // externalRule checks imports from outside the Go module (standard library
 // and third-party packages). They are allowed, except infrastructure
-// libraries in the domain layer (R2).
+// libraries in the domain layer (R2) and test libraries outside tests/ (R8).
 func externalRule(from location, imp string) string {
-	if from.area != areaModules || from.layer != "domain" {
+	if from.area == areaModules && from.layer == "domain" {
+		for _, prefix := range infrastructureLibs {
+			if strings.HasPrefix(imp, prefix) {
+				return "R2"
+			}
+		}
+	}
+	return testLibRule(from, imp)
+}
+
+// testLibRule applies R8: only packages under tests/ (testkit and the
+// integration suites) import test libraries such as testcontainers, so they
+// never reach a production binary. Like every rule, it covers non-test files
+// only.
+func testLibRule(from location, imp string) string {
+	if from.area == areaTests {
 		return ""
 	}
-	for _, prefix := range infrastructureLibs {
+	for _, prefix := range testLibs {
 		if strings.HasPrefix(imp, prefix) {
-			return "R2"
+			return "R8"
 		}
 	}
 	return ""

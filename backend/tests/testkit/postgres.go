@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
@@ -40,6 +42,11 @@ const (
 	appPass     = "app_login"
 	templateDB  = "wacrm_template"
 	startupTime = 3 * time.Minute
+	// maxConnections is the server limit, shared by every test of the
+	// process; poolMaxConns caps each of the two pools of a test, so about
+	// fifteen tests can hold their pools full at once.
+	maxConnections = 300
+	poolMaxConns   = 10
 )
 
 // server is the PostgreSQL container shared by every test of the process.
@@ -105,11 +112,11 @@ func (s *server) newDB(t *testing.T) *DB {
 		OwnerURL: s.url(ownerUser, ownerPass, name),
 		AppURL:   s.url(appUser, appPass, name),
 	}
-	if db.Owner, err = database.Open(ctx, db.OwnerURL); err != nil {
+	if db.Owner, err = database.Open(ctx, capPool(db.OwnerURL)); err != nil {
 		t.Fatalf("testkit: conectar como dueño: %v", err)
 	}
 	t.Cleanup(db.Owner.Close)
-	if db.App, err = database.Open(ctx, db.AppURL); err != nil {
+	if db.App, err = database.Open(ctx, capPool(db.AppURL)); err != nil {
 		t.Fatalf("testkit: conectar como app_login: %v", err)
 	}
 	t.Cleanup(db.App.Close)
@@ -120,6 +127,20 @@ func (s *server) url(user, pass, dbname string) string {
 	u := *s.base
 	u.User = url.UserPassword(user, pass)
 	u.Path = "/" + dbname
+	return u.String()
+}
+
+// capPool adds the per-test pool limit to a URL. It goes only in the URL
+// given to pgxpool: DB.OwnerURL also feeds database.Migrate, whose plain pgx
+// connection would send pool_max_conns to the server as an unknown setting.
+func capPool(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw // database.Open reports the error.
+	}
+	q := u.Query()
+	q.Set("pool_max_conns", strconv.Itoa(poolMaxConns))
+	u.RawQuery = q.Encode()
 	return u.String()
 }
 
@@ -140,6 +161,7 @@ func start() (s *server, err error) {
 		postgres.WithUsername(ownerUser),
 		postgres.WithPassword(ownerPass),
 		postgres.BasicWaitStrategies(),
+		testcontainers.WithCmdArgs("-c", "max_connections="+strconv.Itoa(maxConnections)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("iniciar el contenedor %s (¿Docker está en ejecución?): %w", image, err)

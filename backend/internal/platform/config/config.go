@@ -5,9 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	// Embedded zone database: DEFAULT_TIMEZONE and the business hours must
+	// work in minimal images without /usr/share/zoneinfo.
+	_ "time/tzdata"
 )
+
+// envs are the accepted values of ENV.
+var envs = []string{"development", "staging", "production"}
 
 // Config is the configuration shared by the backend processes.
 type Config struct {
@@ -64,6 +72,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	var errs []error
+	if !slices.Contains(envs, cfg.Env) {
+		errs = append(errs, fmt.Errorf("ENV %q no es válido: usa %s", cfg.Env, strings.Join(envs, ", ")))
+	}
 	if cfg.DatabaseURL == "" {
 		errs = append(errs, missing("DATABASE_URL"))
 	}
@@ -104,8 +115,10 @@ func missing(name string) error {
 	return fmt.Errorf("falta la variable de entorno %s", name)
 }
 
-// checkOrigin accepts a bare http(s) origin, as browsers send it in the
-// Origin header: scheme and host, optional port, nothing else.
+// checkOrigin accepts an origin written exactly as browsers send it in the
+// Origin header, so the comparison with that header can be a plain string
+// equality: lowercase scheme://host[:port], with no default port and nothing
+// after the host.
 func checkOrigin(origin string) error {
 	u, err := url.Parse(origin)
 	if err != nil {
@@ -114,8 +127,14 @@ func checkOrigin(origin string) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return errors.New("debe empezar con http:// o https://")
 	}
-	if u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-		return errors.New("debe tener la forma esquema://host[:puerto], sin ruta ni barra final")
+	if u.Host == "" || origin != u.Scheme+"://"+strings.ToLower(u.Host) {
+		return errors.New("debe tener la forma esquema://host[:puerto] en minúsculas, sin ruta, barra final ni nada más")
+	}
+	if strings.HasSuffix(u.Host, ":") {
+		return errors.New(`termina en ":" sin puerto`)
+	}
+	if (u.Scheme == "http" && u.Port() == "80") || (u.Scheme == "https" && u.Port() == "443") {
+		return fmt.Errorf("no debe incluir el puerto por defecto %s: el navegador lo omite", u.Port())
 	}
 	return nil
 }
