@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,7 +18,10 @@ import (
 const (
 	defaultAddr       = ":8080"
 	readHeaderTimeout = 5 * time.Second
-	shutdownTimeout   = 15 * time.Second
+	readTimeout       = 30 * time.Second
+	idleTimeout       = 120 * time.Second
+	// shutdownTimeout stays below Docker's default 10s stop grace period.
+	shutdownTimeout = 8 * time.Second
 )
 
 func main() {
@@ -39,16 +43,22 @@ func run(logger *slog.Logger) error {
 
 	srv := httpserver.New(logger)
 	httpSrv := &http.Server{
-		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("escuchar en %s: %w", addr, err)
+	}
+	logger.Info("api escuchando", "addr", ln.Addr().String())
+
 	serveErr := make(chan error, 1)
 	go func() {
-		logger.Info("api escuchando", "addr", addr)
-		serveErr <- httpSrv.ListenAndServe()
+		serveErr <- httpSrv.Serve(ln)
 	}()
 
 	select {
@@ -56,6 +66,8 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("servidor http: %w", err)
 	case <-ctx.Done():
 	}
+	// Restore default signal handling so a second signal kills the process.
+	stop()
 
 	logger.Info("apagando la api")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)

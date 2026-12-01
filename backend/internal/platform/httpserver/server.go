@@ -41,11 +41,22 @@ func (s *Server) Routes() []string {
 	return slices.Clone(s.routes)
 }
 
-// WriteJSON writes v as a JSON response with the given status code.
+// internalErrorBody is sent when a response value cannot be encoded.
+const internalErrorBody = `{"error":{"code":"internal","message":"Ocurrió un error inesperado. Intenta de nuevo."}}` + "\n"
+
+// WriteJSON writes v as a JSON response with the given status code. If v
+// cannot be encoded, it responds 500 with the generic internal error instead.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(internalErrorBody))
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(append(body, '\n'))
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {

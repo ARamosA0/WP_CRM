@@ -7,7 +7,7 @@ GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$
 ci: fmt-check vet lint test-unit
 
 fmt-check:
-	@out="$$(gofmt -l backend)"; \
+	@out="$$(gofmt -l backend)" || exit 1; \
 	if [ -n "$$out" ]; then \
 		echo "Archivos sin formato (ejecuta gofmt -w):"; \
 		echo "$$out"; \
