@@ -14,6 +14,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxTextLen caps Type and PartitionKey, in bytes. Both go into database
+// indexes, whose entries have a size limit; an event past it would make
+// fan-out fail for every event after it.
+const MaxTextLen = 256
+
 // Event is something that happened in a module and that other modules may
 // react to.
 type Event struct {
@@ -71,8 +76,12 @@ func (ev Event) Validate() error {
 		return errors.New("evento sin tipo")
 	case !storable(ev.Type):
 		return fmt.Errorf("evento %s: el tipo no es UTF-8 válido o tiene bytes NUL", ev.ID)
+	case len(ev.Type) > MaxTextLen:
+		return fmt.Errorf("evento %s: el tipo supera %d bytes", ev.ID, MaxTextLen)
 	case !storable(ev.PartitionKey):
 		return fmt.Errorf("evento %s (%s): la clave de partición no es UTF-8 válido o tiene bytes NUL", ev.ID, ev.Type)
+	case len(ev.PartitionKey) > MaxTextLen:
+		return fmt.Errorf("evento %s (%s): la clave de partición supera %d bytes", ev.ID, ev.Type, MaxTextLen)
 	case ev.OccurredAt.IsZero():
 		return fmt.Errorf("evento %s (%s): sin fecha", ev.ID, ev.Type)
 	case !json.Valid(ev.Payload):

@@ -26,6 +26,14 @@ const (
 	recordTimeout = 5 * time.Second
 	// maxErrorLen caps last_error.
 	maxErrorLen = 4000
+	// backToPending is the status of a job that goes back to wait for its
+	// next attempt. If the same dedupe key was scheduled again while it ran,
+	// the new pending job replaces it, so it ends 'canceled' instead of
+	// colliding with the one-pending-job-per-key index.
+	backToPending = `case when dedupe_key is not null and exists (
+		select 1 from scheduled_jobs o
+		where o.dedupe_key = scheduled_jobs.dedupe_key and o.status = 'pending' and o.id <> scheduled_jobs.id)
+		then 'canceled' else 'pending' end`
 )
 
 // Options tunes a Runner, like eventbus.Options tunes a Dispatcher. Zero or
@@ -216,7 +224,7 @@ func (r *Runner) process(ctx context.Context, t takenJob) error {
 	case ctx.Err() != nil:
 		// Shutting down is not the handler's fault: give the attempt back.
 		return r.record(ctx, t,
-			`status = 'pending', attempts = attempts - 1, locked_until = null, next_attempt_at = $3`,
+			`status = `+backToPending+`, attempts = attempts - 1, locked_until = null, next_attempt_at = $3`,
 			r.opts.Now())
 	case t.attempts >= r.opts.MaxAttempts:
 		log.Error("tarea descartada tras el último intento", "error", runErr)
@@ -225,7 +233,7 @@ func (r *Runner) process(ctx context.Context, t takenJob) error {
 		wait := max(r.opts.Backoff(t.attempts), 0)
 		log.Warn("falló la tarea; se reintentará", "error", runErr, "espera", wait)
 		return r.record(ctx, t,
-			`status = 'pending', locked_until = null, next_attempt_at = $3, last_error = $4`,
+			`status = `+backToPending+`, locked_until = null, next_attempt_at = $3, last_error = $4`,
 			r.opts.Now().Add(wait), errorText(runErr))
 	}
 }
