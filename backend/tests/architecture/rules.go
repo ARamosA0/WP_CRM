@@ -1,0 +1,206 @@
+// Package architecture checks the backend dependency rules R1–R7 (design
+// document, section 7.2) over the import graph reported by go list.
+package architecture
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"io"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Pkg is a package of the Go module together with the packages imported by
+// its non-test files.
+type Pkg struct {
+	Path    string
+	Imports []string
+}
+
+// Violation is an import of Pkg that breaks the dependency rule Rule.
+type Violation struct {
+	Pkg, Import, Rule string
+}
+
+// area is the part of the backend structure a package belongs to.
+type area int
+
+const (
+	// areaExternal: standard library and third-party packages.
+	areaExternal area = iota
+	// areaUnstructured: module packages outside internal/ and cmd/
+	// (tests/, migrations/, the module root...). They have no rules.
+	areaUnstructured
+	// areaInternal: packages under internal/ outside the known areas. They
+	// are not composition roots, so R7 applies to them.
+	areaInternal
+	areaModules
+	areaPlatform
+	areaShared
+	areaWorkers
+	areaCmd
+)
+
+// location classifies a package. module and layer are set only for
+// areaModules: internal/modules/<module>/<layer>/... belongs to that layer
+// of that module, whatever its depth.
+type location struct {
+	area   area
+	module string
+	layer  string
+}
+
+func locate(module, path string) location {
+	rel, ok := strings.CutPrefix(path, module+"/")
+	if !ok {
+		return location{area: areaExternal}
+	}
+	seg := strings.Split(rel, "/")
+	if seg[0] == "cmd" {
+		return location{area: areaCmd}
+	}
+	if seg[0] != "internal" {
+		return location{area: areaUnstructured}
+	}
+	if len(seg) < 2 {
+		return location{area: areaInternal}
+	}
+	switch seg[1] {
+	case "platform":
+		return location{area: areaPlatform}
+	case "shared":
+		return location{area: areaShared}
+	case "workers":
+		return location{area: areaWorkers}
+	case "modules":
+		loc := location{area: areaModules}
+		if len(seg) > 2 {
+			loc.module = seg[2]
+		}
+		if len(seg) > 3 {
+			loc.layer = seg[3]
+		}
+		return loc
+	}
+	return location{area: areaInternal}
+}
+
+// rule returns the rule broken by a package at from importing a package at
+// to, or "" when the import is allowed. When several rules apply, the one
+// with the lowest number is reported.
+func rule(from, to location) string {
+	if to.area == areaExternal {
+		return ""
+	}
+	var r string
+	switch from.area {
+	case areaModules:
+		r = moduleRule(from, to)
+	case areaPlatform, areaShared:
+		if to.area == areaModules {
+			r = "R5"
+		} else if from.area == areaShared && to.area == areaPlatform {
+			r = "R6"
+		}
+	}
+	if r == "" {
+		r = compositionRule(from, to)
+	}
+	return r
+}
+
+// compositionRule applies R7: only cmd/ and internal/workers/ connect
+// modules. Any other structured package that imports a module from outside
+// it (R1 and R5 cover modules, platform and shared), or that imports cmd/ or
+// internal/workers/ and so inherits their wiring, breaks it.
+func compositionRule(from, to location) string {
+	switch from.area {
+	case areaModules, areaPlatform, areaShared, areaInternal:
+	default:
+		return ""
+	}
+	if to.area == areaWorkers || to.area == areaCmd || (from.area == areaInternal && to.area == areaModules) {
+		return "R7"
+	}
+	return ""
+}
+
+// moduleRule applies R1–R4. domain and application work as allow lists:
+// besides external packages they may only import shared and the listed
+// layers of their own module. Other layer names, and the module root, only
+// follow R1.
+func moduleRule(from, to location) string {
+	sameModule := to.area == areaModules && to.module == from.module
+	if to.area == areaModules && !sameModule {
+		return "R1"
+	}
+	switch from.layer {
+	case "domain":
+		if to.area != areaShared && (!sameModule || to.layer != "domain") {
+			return "R2"
+		}
+	case "application":
+		if to.area != areaShared && (!sameModule || (to.layer != "domain" && to.layer != "application")) {
+			return "R3"
+		}
+	case "infrastructure":
+		if sameModule && to.layer == "delivery" {
+			return "R4"
+		}
+	}
+	return ""
+}
+
+// Check returns the violations of the dependency rules in pkgs. module is the
+// Go module path; packages outside it are external and always allowed.
+func Check(module string, pkgs []Pkg) []Violation {
+	var out []Violation
+	for _, pkg := range pkgs {
+		from := locate(module, pkg.Path)
+		for _, imp := range pkg.Imports {
+			if r := rule(from, locate(module, imp)); r != "" {
+				out = append(out, Violation{Pkg: pkg.Path, Import: imp, Rule: r})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Violation) int {
+		return cmp.Or(strings.Compare(a.Pkg, b.Pkg), strings.Compare(a.Import, b.Import))
+	})
+	return out
+}
+
+// LoadPackages runs "go list -json ./..." in dir and returns every package
+// with the imports of its non-test files.
+func LoadPackages(t *testing.T, dir string) []Pkg {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=ImportPath,Imports", "./...")
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list falló en %s: %v\n%s", dir, err, stderr.String())
+	}
+
+	var pkgs []Pkg
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var lp struct {
+			ImportPath string
+			Imports    []string
+		}
+		err := dec.Decode(&lp)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("no se pudo leer la salida de go list: %v", err)
+		}
+		pkgs = append(pkgs, Pkg{Path: lp.ImportPath, Imports: lp.Imports})
+	}
+	return pkgs
+}
