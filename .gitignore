@@ -9,3 +9,4 @@ test-results/
 .env.*
 !.env.example
 backend/bin/
+.claude/*.local.md
