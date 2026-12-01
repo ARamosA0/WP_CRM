@@ -4,7 +4,10 @@
 // user. Any other error is treated as internal.
 package apperr
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+)
 
 // Kind classifies an application error. The delivery layer maps it to a
 // transport status (for example, an HTTP status code).
@@ -31,6 +34,28 @@ const (
 	KindRateLimited
 )
 
+// String returns the name of k (for example "not_found"), so logs and test
+// failures show names instead of numbers. Unknown values print as "Kind(n)".
+func (k Kind) String() string {
+	switch k {
+	case KindInternal:
+		return "internal"
+	case KindInvalid:
+		return "invalid"
+	case KindUnauthorized:
+		return "unauthorized"
+	case KindForbidden:
+		return "forbidden"
+	case KindNotFound:
+		return "not_found"
+	case KindConflict:
+		return "conflict"
+	case KindRateLimited:
+		return "rate_limited"
+	}
+	return "Kind(" + strconv.Itoa(int(k)) + ")"
+}
+
 // Error is an application error. Code and Message are meant for the client;
 // Err, when set, is the underlying cause and is only for logs.
 type Error struct {
@@ -44,16 +69,23 @@ type Error struct {
 }
 
 // Error returns the code, followed by the cause when there is one. It never
-// includes Message, which is meant for the user.
+// includes Message, which is meant for the user. A nil *Error returns a
+// placeholder instead of panicking, so it can still be logged.
 func (e *Error) Error() string {
+	if e == nil {
+		return "apperr: nil *Error"
+	}
 	if e.Err != nil {
 		return e.Code + ": " + e.Err.Error()
 	}
 	return e.Code
 }
 
-// Unwrap returns the underlying cause, if any.
+// Unwrap returns the underlying cause, if any. A nil *Error has none.
 func (e *Error) Unwrap() error {
+	if e == nil {
+		return nil
+	}
 	return e.Err
 }
 
@@ -88,9 +120,10 @@ func RateLimited(code, msg string) *Error {
 }
 
 // KindOf returns the Kind of the first *Error in err's chain, or KindInternal
-// when there is none (including when err is nil).
+// when there is none (including when err is nil) or when that *Error is a nil
+// pointer (a typed nil returned as error).
 func KindOf(err error) Kind {
-	if ae, ok := errors.AsType[*Error](err); ok {
+	if ae, ok := errors.AsType[*Error](err); ok && ae != nil {
 		return ae.Kind
 	}
 	return KindInternal

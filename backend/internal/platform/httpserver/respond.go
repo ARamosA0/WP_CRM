@@ -37,27 +37,43 @@ type errorDetail struct {
 // chain holds an *apperr.Error with a client-facing Kind, the status comes
 // from that Kind and the body carries its Code and Message. Any other error,
 // including an internal or unknown Kind, is logged with logger.Error and
-// answered with a generic 500 that never reveals its text. logger must not be
-// nil.
+// answered with a generic 500 that never reveals its text; so is a nil
+// *apperr.Error (a typed nil returned as error). A nil logger falls back to
+// slog.Default().
 func WriteError(w http.ResponseWriter, logger *slog.Logger, err error) {
-	if ae, ok := errors.AsType[*apperr.Error](err); ok {
+	if ae, ok := errors.AsType[*apperr.Error](err); ok && ae != nil {
 		if status, ok := statusByKind[ae.Kind]; ok {
 			WriteJSON(w, status, errorBody{Error: errorDetail{Code: ae.Code, Message: ae.Message}})
 			return
 		}
 	}
+	if logger == nil {
+		logger = slog.Default()
+	}
 	logger.Error("error interno", "error", err)
 	writeInternalError(w)
 }
 
-// DecodeJSON decodes the request body into dst. The body must be a single
-// JSON value of at most 1 MiB, optionally followed by whitespace, with no
-// fields that dst does not declare. Otherwise it returns an apperr KindInvalid
-// error with code request.too_large or request.invalid_json.
+// DecodeJSON decodes the request body into dst. The body must be at most
+// 1 MiB and hold a single JSON value, optionally followed by whitespace, with
+// no fields that dst does not declare. Otherwise it returns an apperr
+// KindInvalid error with code request.too_large or request.invalid_json.
+// When dst is not a non-nil pointer, the bug is in the caller, not the
+// request: the *json.InvalidUnmarshalError is returned unchanged (once a
+// well-formed body has been read), and WriteError answers it with a logged
+// 500.
+//
+// encoding/json matches keys case-insensitively and lets the last duplicate
+// win, so {"role":"user","ROLE":"admin"} sets Role to "admin". Never bind
+// security-sensitive fields such as role, organization_id or user_id from
+// client JSON: take them from the session or the server.
 func DecodeJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		if _, ok := errors.AsType[*json.InvalidUnmarshalError](err); ok {
+			return err
+		}
 		return decodeError(err)
 	}
 	// Anything but whitespace after the value makes the body invalid.
