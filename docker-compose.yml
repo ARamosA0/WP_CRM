@@ -1,0 +1,35 @@
+# Servicios para desarrollo local. Los procesos de Go corren fuera de Docker
+# con las variables de .env.example (copiar a .env).
+#
+#   docker compose up -d
+#   make migrate
+#
+# Los puertos se publican solo en 127.0.0.1: las credenciales son de prueba.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: wacrm
+      POSTGRES_PASSWORD: wacrm
+      POSTGRES_DB: wacrm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Desde PostgreSQL 18 la imagen guarda los datos bajo /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+      # Crea app_user y app_login la primera vez que se inicia el volumen.
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wacrm -d wacrm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # bandeja web: http://localhost:8025
+
+volumes:
+  db-data:
