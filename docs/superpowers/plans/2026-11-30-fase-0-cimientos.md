@@ -1,9 +1,6 @@
 # Fase 0 (Cimientos) Implementation Plan
 
-> **ARCHIVADO (2026-12-01).** Este plan se escribió para el método anterior. El proyecto ahora sigue **Spec-Driven Development** con el plugin `sdd` (ver `docs/process/flujo-de-trabajo.md`).
-> - Las tareas 1 a 6 ya están implementadas y revisadas.
-> - Las tareas 7 a 23 **no se ejecutan desde aquí**. Sus interfaces, decisiones y casos de prueba sirven de insumo para `/sdd:specify` y `/sdd:design` de las features que las reemplazan.
-> - Los pasos "Write the failing test / Run test" de cada tarea son históricos y no son instrucciones vigentes.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Que un negocio se registre, entre y vea la app vacía (Hoy · Chats · Clientes · Más) en celular, tablet y PC, sobre un backend modular en Go con PostgreSQL, RLS, bus de eventos y tareas en Postgres, y con el pipeline `make ci` + GitHub Actions en verde.
 
@@ -31,6 +28,7 @@
 - Toda tabla de negocio lleva `organization_id uuid not null` y se protege con `SELECT app_enable_tenant_rls('<tabla>')`. La app se conecta con un rol que **no es superusuario y no tiene BYPASSRLS**.
 - Errores de la API: `{"error":{"code":"<modulo>.<motivo>","message":"<texto en español>"}}`.
 - Cookie de sesión `wacrm_session`: HttpOnly, SameSite=Lax, Secure configurable (`COOKIE_SECURE`, por defecto `true`), Path `/`, duración `SESSION_TTL` (por defecto `720h`).
+- **TDD obligatorio** (skill `test-driven-development`).
 - **Prohibido modificar o borrar pruebas existentes sin preguntar al dueño del producto.** Agregar pruebas nuevas sí está permitido.
 - **`make ci` en verde antes de cualquier push o PR.**
 - **Pruebas adversariales con otro agente antes de cada PR** (Tareas 9, 15, 20 y 23).
@@ -92,7 +90,7 @@ Expected: `branch 'dev' set up to track 'origin/dev'`.
     ```
 
   - **Después:**
-    - Toda prueba adversarial que falle es un defecto: se corrige el código de producción, nunca la prueba.
+    - Toda prueba adversarial que falle se trata como la prueba roja de un ciclo TDD: se corrige el código.
     - Las pruebas adversariales quedan en el suite y se rigen por la regla de no modificar pruebas sin preguntar.
     - El reporte se pega en el PR.
 
@@ -639,7 +637,7 @@ func TestWorkers_StopsWithinFiveSecondsOnCancel(t *testing.T) {
   - `{FEATURE}`: `fase0-backend-base`.
 
   Ataques mínimos: entregas con 10.000 eventos; `PartitionKey` con emojis; `MaxAttempts = 0`; reloj que retrocede; tarea programada con `RunAt` en el año 1970; `InOrgTx` con `uuid.Nil`.
-- [ ] **Step 3: Corregir el código** por cada prueba adversarial que falle. **No editar pruebas adversariales sin preguntar.**
+- [ ] **Step 3: Corregir con TDD** cada prueba adversarial que falle. La prueba adversarial roja es el paso "falla". **No editar pruebas adversariales sin preguntar.**
 - [ ] **Step 4: `make ci`** → PASS.
 - [ ] **Step 5: Push y PR** `feature/fase0-backend-base` → `dev`, con la plantilla, el reporte adversarial y el resumen de `make ci`.
 

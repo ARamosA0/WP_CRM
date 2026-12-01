@@ -1,18 +1,12 @@
 # Plan maestro de desarrollo: CRM de WhatsApp para negocios de barrio (Perú)
 
-**Diseño:** `docs/superpowers/specs/2026-11-30-wa-crm-design.md`.
+**Diseño:** `docs/superpowers/specs/2026-11-30-wa-crm-design.md`. Este plan maestro ordena el trabajo. Cada fase tiene su propio plan detallado, escrito con el skill `writing-plans`.
 
-Desde el 2026-12-01 el trabajo sigue **Spec-Driven Development** con el plugin `sdd` (ver `docs/process/flujo-de-trabajo.md`):
-
-- Este documento conserva la **lista de módulos y eventos** (§1).
-- El orden de trabajo vivo pasa a `docs/roadmap.md`, que genera `/sdd:roadmap`.
-- El detalle de cada funcionalidad vive en `docs/features/<slug>/`: `spec.md`, `sad.md`, `tasks.json`, etc.
-
-| Documento | Estado |
+| Plan | Estado |
 |---|---|
-| `2026-11-30-fase-0-cimientos.md` | **Archivado.** Tareas 1 a 6 hechas; las 7 a 23 son insumo para las features SDD que las reemplazan. |
-| `docs/architecture-map.md` | Pendiente: `/sdd:survey` |
-| `docs/roadmap.md` | Pendiente: `/sdd:roadmap` |
+| `2026-11-30-fase-0-cimientos.md` | Escrito |
+| Fase 1 (núcleo gratuito) | Se escribe al cerrar el Hito B de la Fase 0 |
+| Fases 2 a 7 | Se escribe cada una cuando la anterior entra en QA |
 
 ---
 
@@ -49,7 +43,7 @@ Todos viven en `backend/internal/modules/<módulo>/` con las capas `domain/`, `a
 
 ## 2. Fases, hitos y ramas
 
-Esta tabla es la propuesta inicial de fases. `/sdd:roadmap` la toma como punto de partida para escribir `docs/roadmap.md`, que la reemplaza como fuente viva. Cada hito o paso del roadmap se trabaja como **una o más features SDD**. Cada feature tiene su slug, su rama `feature/<slug>` desde `dev`, su worktree `.worktrees/<slug>` y su PR hacia `dev`.
+Cada **hito** es una rama `feature/*` creada desde `dev` en su propio worktree (`.worktrees/<nombre>`). Cada hito termina con el pipeline en verde, las pruebas adversariales y un PR hacia `dev`.
 
 | Fase | Hitos (ramas) | Criterio de salida |
 |---|---|---|
@@ -62,26 +56,16 @@ Esta tabla es la propuesta inicial de fases. `/sdd:roadmap` la toma como punto d
 | **6. Editor visual** | `automations` (constructor) | Upgrade del editor a la venta. |
 | **7. Citas (tentativa)** | `appointments`, con su propio diseño | Primer módulo por giro. |
 
-## 3. Flujo obligatorio por feature
+## 3. Flujo obligatorio por hito
 
-El flujo completo está en `docs/process/flujo-de-trabajo.md`. En resumen:
-
-1. Worktree `feature/<slug>` desde `dev`.
-2. Especificación y diseño:
-   `/sdd:specify` → `/sdd:clarify` → (`/sdd:ux-flows`) → `/sdd:design` → `/sdd:sequences` → `/sdd:data-model` → `/sdd:api` → (`/sdd:screens`) → `/sdd:tasks` → `/sdd:plan-tests`.
-3. `/sdd:implement <slug>`.
-4. `/sdd:review <slug>`.
-5. `make ci` en verde.
-6. Pruebas adversariales con otro agente.
-7. `/sdd:ship <slug>`: PR hacia `dev`.
-8. QA manual antes de `dev` → `main`.
-
-Reglas fijas:
-
-- Nadie modifica ni borra pruebas existentes sin preguntar al dueño del producto.
-- `make ci` en verde antes de cualquier push o PR.
-- Pruebas adversariales antes de cada PR.
-- Interfaces con `frontend-design`.
+1. **Crear el worktree** desde `dev` con el skill `using-git-worktrees`: `.worktrees/<nombre>` en la rama `feature/<nombre>`.
+2. **TDD por tarea** (skill `test-driven-development`): prueba que falla → código mínimo → prueba que pasa → commit.
+3. **No modificar ni borrar pruebas existentes** sin preguntar al dueño del producto. Si una parece incorrecta, se detiene el trabajo y se pregunta.
+4. **Interfaces** con el skill `frontend-design`.
+5. **`make ci` en verde** localmente.
+6. **Pruebas adversariales:** se lanza otro agente con el protocolo de `docs/process/adversarial-testing.md`. Si encuentra fallas, se corrige el código con TDD (la prueba adversarial roja es la prueba que falla) y se vuelve a correr `make ci`.
+7. **Push y PR** `feature/*` → `dev`, con el reporte adversarial y el resultado de `make ci` en la descripción. GitHub Actions vuelve a correr el pipeline.
+8. **QA manual** de la fase en staging (celular, tablet y PC) antes del PR de liberación `dev` → `main`.
 
 ## 4. Trabajo en paralelo (fuera del código)
 

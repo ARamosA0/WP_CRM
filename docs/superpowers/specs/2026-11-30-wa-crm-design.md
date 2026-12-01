@@ -521,25 +521,9 @@ Los candidatos naturales son `channels` (con el receptor), `ai` y `reports`.
 - **`feature/<nombre>`:** una por funcionalidad, creada desde `dev`, en su **worktree aislado** (skill `using-git-worktrees`, `.worktrees/` ignorado por git).
 - Los PR van de `feature/*` → `dev` y, para liberar, de `dev` → `main`. `main` y `dev` están protegidas.
 
-### 8.2 Desarrollo guiado por especificaciones (SDD)
+### 8.2 Desarrollo guiado por pruebas
 
-Desde el 2026-12-01, toda funcionalidad sigue **Spec-Driven Development** con el plugin `sdd`. El orden de etapas es:
-
-1. `/sdd:specify`
-2. `/sdd:clarify`
-3. `/sdd:ux-flows` (si tiene interfaz)
-4. `/sdd:design`
-5. `/sdd:sequences`
-6. `/sdd:data-model`
-7. `/sdd:api`
-8. `/sdd:screens` (si tiene interfaz)
-9. `/sdd:tasks`
-10. `/sdd:plan-tests`
-11. `/sdd:implement`
-12. `/sdd:review`
-13. `/sdd:ship`
-
-Los documentos de cada funcionalidad viven en `docs/features/<slug>/`. El flujo completo está en `docs/process/flujo-de-trabajo.md`.
+Todo el código de producción sigue el skill `test-driven-development`.
 
 ### 8.3 Pipeline (QA automatizado)
 
@@ -563,7 +547,7 @@ Nunca se hace push ni PR con el pipeline en rojo.
 
 ### 8.5 Pruebas adversariales (antes de cada PR)
 
-Otro agente, con contexto limpio, recibe los documentos de la funcionalidad (`spec.md`, `sad.md`, `tasks.json`) y el diff. Corre después de `/sdd:review` y antes de `/sdd:ship`. Intenta romper el cambio con:
+Otro agente, con contexto limpio, recibe la sección del diseño, la tarea del plan y el diff. Intenta romper el cambio con:
 
 - Entradas inválidas o extremas.
 - Webhooks duplicados o desordenados.
@@ -591,12 +575,10 @@ Escribe pruebas nuevas en `backend/tests/adversarial/<feature>/` o en `frontend/
 - **Toda interfaz se diseña y construye con el skill `frontend-design`**, incluida la landing.
 - La identidad visual se define en la Fase 0 para negocios de barrio peruanos.
 
-### 8.8 Planificación
+### 8.8 Planes de implementación
 
-- La **lista de módulos y eventos** está en `docs/superpowers/plans/2026-11-30-plan-maestro.md`.
-- El **orden de trabajo vivo** está en `docs/roadmap.md`, que genera `/sdd:roadmap` con este documento como fuente.
-- El **mapa de la arquitectura existente** está en `docs/architecture-map.md`, que genera `/sdd:survey`.
-- **Cada funcionalidad** se especifica, diseña y divide en tareas con las etapas de `sdd`, en `docs/features/<slug>/`.
+- Plan maestro en `docs/superpowers/plans/2026-11-30-plan-maestro.md`.
+- **Un plan detallado por fase**, escrito con el skill `writing-plans`.
 
 ## 9. Hoja de ruta
 
