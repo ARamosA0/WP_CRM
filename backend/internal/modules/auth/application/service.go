@@ -38,6 +38,7 @@ const unknownUserHash = "$argon2id$v=19$m=65536,t=2,p=2$AAAAAAAAAAAAAAAAAAAAAA$A
 type Deps struct {
 	Users        UserPort
 	Orgs         OrganizationPort
+	OrgReader    OrganizationReader
 	Hasher       Hasher
 	Sessions     SessionStore
 	Attempts     AttemptStore
@@ -254,6 +255,29 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		}
 		return s.d.Attempts.Clear(ctx, attemptKey(u.Email))
 	})
+}
+
+// Profile is who holds a session: the user (never with its password hash),
+// the business and the role in it.
+type Profile struct {
+	User         UserRef
+	Organization OrganizationRef
+	Role         string
+}
+
+// Profile returns the user and business of p, with p's role. The password
+// hash never leaves the service.
+func (s *Service) Profile(ctx context.Context, p authctx.Principal) (Profile, error) {
+	u, err := s.d.Users.GetByID(ctx, p.UserID)
+	if err != nil {
+		return Profile{}, err
+	}
+	org, err := s.d.OrgReader.Get(ctx, p.OrganizationID)
+	if err != nil {
+		return Profile{}, err
+	}
+	u.PasswordHash = ""
+	return Profile{User: u, Organization: org, Role: p.Role}, nil
 }
 
 // openSession stores a new session for p and returns its token.

@@ -36,6 +36,18 @@ type OrganizationPort interface {
 	MembershipsOfUser(ctx context.Context, userID uuid.UUID) ([]MembershipRef, error)
 }
 
+// OrganizationRef is what auth shows about a business.
+type OrganizationRef struct {
+	ID                 uuid.UUID
+	Name, BusinessType string
+}
+
+// OrganizationReader reads a business for the profile. cmd/api implements
+// it.
+type OrganizationReader interface {
+	Get(ctx context.Context, id uuid.UUID) (OrganizationRef, error)
+}
+
 // Hasher hashes and verifies passwords.
 type Hasher interface {
 	Hash(p string) (string, error)

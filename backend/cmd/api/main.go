@@ -12,11 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/config"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
+	"github.com/ARamosA0/WP_CRM/backend/internal/shared/notifications"
 )
 
 const (
-	defaultAddr       = ":8080"
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 120 * time.Second
@@ -33,17 +34,24 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = defaultAddr
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
 	}
+	addr := cfg.HTTPAddr
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	srv := httpserver.New(logger)
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	mailer := notifications.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
 	httpSrv := &http.Server{
-		Handler:           srv.Handler(),
+		Handler:           newAPI(cfg, pool, mailer, logger, time.Now),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		IdleTimeout:       idleTimeout,
