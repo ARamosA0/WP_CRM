@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/ARamosA0/WP_CRM/backend/internal/shared/apperr"
@@ -68,9 +69,13 @@ func (h BusinessHours) Validate() error {
 }
 
 // IsOpenAt reports whether the business is open at instant t, read as wall
-// clock time in loc (which must not be nil). Seconds are ignored: an
-// interval that closes at 20:00 is open at 19:59:59 and closed at 20:00:00.
+// clock time in loc; a nil loc means America/Lima, the default zone. Seconds
+// are ignored: an interval that closes at 20:00 is open at 19:59:59 and
+// closed at 20:00:00.
 func (h BusinessHours) IsOpenAt(t time.Time, loc *time.Location) bool {
+	if loc == nil {
+		loc = defaultLocation()
+	}
 	local := t.In(loc)
 	now := Clock(local.Hour()*60 + local.Minute())
 	for _, iv := range h[local.Weekday()] {
@@ -90,6 +95,15 @@ func DefaultHours() BusinessHours {
 	}
 	return h
 }
+
+// defaultLocation is America/Lima. Without a zone database it falls back to
+// UTC-5, Peru's offset, which has had no daylight saving time since 1994.
+var defaultLocation = sync.OnceValue(func() *time.Location {
+	if loc, err := time.LoadLocation(defaultTimezone); err == nil {
+		return loc
+	}
+	return time.FixedZone(defaultTimezone, -5*60*60)
+})
 
 func errHoursInvalid(msg string) *apperr.Error {
 	return apperr.Invalid("organization.hours_invalid", msg)

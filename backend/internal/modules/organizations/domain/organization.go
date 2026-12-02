@@ -69,7 +69,8 @@ func NewOrganization(id uuid.UUID, name string, bt BusinessType, tz string, now 
 	if tz == "" {
 		tz = defaultTimezone
 	}
-	if _, err := time.LoadLocation(tz); err != nil {
+	// "Local" loads, but it is whatever zone the server runs in.
+	if _, err := time.LoadLocation(tz); err != nil || tz == "Local" {
 		return Organization{}, apperr.Invalid("organization.timezone_invalid", "La zona horaria no es válida.")
 	}
 	return Organization{
