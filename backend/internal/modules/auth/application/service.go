@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -22,6 +23,8 @@ const (
 	// maxFailedLogins failures for one email within loginWindow block it.
 	maxFailedLogins = 5
 	loginWindow     = 15 * time.Minute
+	// maxEmailLen is the longest email the users module accepts, in bytes.
+	maxEmailLen = 254
 	// resetTTL is how long a password reset link works.
 	resetTTL = time.Hour
 	// roleOwner is the role of whoever signs the business up.
@@ -109,15 +112,28 @@ func (s *Service) SignUp(ctx context.Context, in SignUpInput) (Session, error) {
 // Login opens a session for the user with email and password, in their
 // first business. An unknown email and a wrong password are the same
 // auth.invalid_credentials. After 5 failures for an email within 15
-// minutes, it answers auth.too_many_attempts without checking the password.
+// minutes, it answers auth.too_many_attempts without checking the password,
+// also when the logins arrive at the same time.
 func (s *Service) Login(ctx context.Context, email, password string) (Session, error) {
-	key := attemptKey(email)
+	key, storable := attemptKey(email)
+	if !storable {
+		// Too long or not text: no account has this email, and it does not
+		// fit the attempts table. Same answer and cost as an unknown email.
+		if _, err := s.d.Hasher.Verify(password, unknownUserHash); err != nil {
+			return Session{}, err
+		}
+		return Session{}, errInvalidCredentials()
+	}
+
+	// The attempt is reserved before the password is checked, so concurrent
+	// logins count each other: at most 5 passwords per email and window are
+	// ever checked. A failed login keeps it as its record.
 	now := s.d.Now()
-	n, err := s.d.Attempts.CountSince(ctx, key, now.Add(-loginWindow))
+	attempt, reserved, err := s.d.Attempts.Reserve(ctx, key, now, now.Add(-loginWindow), maxFailedLogins)
 	if err != nil {
 		return Session{}, err
 	}
-	if n >= maxFailedLogins {
+	if !reserved {
 		return Session{}, apperr.RateLimited("auth.too_many_attempts",
 			"Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.")
 	}
@@ -129,16 +145,14 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 	case k == apperr.KindNotFound || k == apperr.KindInvalid:
 		hash = unknownUserHash
 	default:
-		return Session{}, err
+		// Not the caller's fault: it does not count as an attempt.
+		return Session{}, errors.Join(err, s.d.Attempts.Release(ctx, attempt))
 	}
 	ok, verr := s.d.Hasher.Verify(password, hash)
 	if verr != nil {
-		return Session{}, verr
+		return Session{}, errors.Join(verr, s.d.Attempts.Release(ctx, attempt))
 	}
 	if err != nil || !ok {
-		if err := s.d.Attempts.Record(ctx, key, now); err != nil {
-			return Session{}, err
-		}
 		return Session{}, errInvalidCredentials()
 	}
 
@@ -253,7 +267,8 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		if err != nil {
 			return err
 		}
-		return s.d.Attempts.Clear(ctx, attemptKey(u.Email))
+		key, _ := attemptKey(u.Email)
+		return s.d.Attempts.Clear(ctx, key)
 	})
 }
 
@@ -298,8 +313,13 @@ func (s *Service) openSession(ctx context.Context, p authctx.Principal) (Session
 
 // attemptKey is the rate limit key of an email: trimmed and lower-cased,
 // so that variants of one address share the limit.
-func attemptKey(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+//
+// storable is false when the key cannot be an email (longer than 254
+// bytes, invalid UTF-8 or with NUL), which PostgreSQL text and the index on
+// login_attempts would reject.
+func attemptKey(email string) (key string, storable bool) {
+	key = strings.ToLower(strings.TrimSpace(email))
+	return key, len(key) <= maxEmailLen && utf8.ValidString(key) && !strings.ContainsRune(key, 0)
 }
 
 func hasCode(err error, code string) bool {

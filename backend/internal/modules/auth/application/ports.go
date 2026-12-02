@@ -67,6 +67,12 @@ type AttemptStore interface {
 	Record(ctx context.Context, email string, at time.Time) error
 	CountSince(ctx context.Context, email string, since time.Time) (int, error)
 	Clear(ctx context.Context, email string) error
+	// Reserve records an attempt only if fewer than limit are after since, and
+	// returns its id and whether it was recorded. Concurrent calls for one
+	// email decide one after the other.
+	Reserve(ctx context.Context, email string, at, since time.Time, limit int) (id int64, reserved bool, err error)
+	// Release removes the reserved attempt id.
+	Release(ctx context.Context, id int64) error
 }
 
 // ResetStore keeps the password reset tokens by their hash.

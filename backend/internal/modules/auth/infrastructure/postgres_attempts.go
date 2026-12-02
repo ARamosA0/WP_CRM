@@ -37,6 +37,42 @@ func (r *PostgresAttempts) CountSince(ctx context.Context, email string, since t
 	return n, nil
 }
 
+// Reserve records an attempt for email at at, but only if fewer than limit
+// attempts for email are after since; it returns the attempt's id and
+// whether it was recorded. Counting and recording run under a transaction
+// lock on the email, held for milliseconds, so concurrent calls decide one
+// after the other: never more than limit succeed within a window.
+func (r *PostgresAttempts) Reserve(ctx context.Context, email string, at, since time.Time, limit int) (int64, bool, error) {
+	var id int64
+	var reserved bool
+	err := r.m.InTx(ctx, func(ctx context.Context) error {
+		q := r.m.Q(ctx)
+		if _, err := q.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('login_attempts:' || $1, 0))`, email); err != nil {
+			return err
+		}
+		n, err := r.CountSince(ctx, email, since)
+		if err != nil || n >= limit {
+			return err
+		}
+		reserved = true
+		return q.QueryRow(ctx,
+			`insert into login_attempts (email, attempted_at) values ($1, $2) returning id`, email, at).Scan(&id)
+	})
+	if err != nil {
+		return 0, false, fmt.Errorf("reservar el intento de ingreso: %w", err)
+	}
+	return id, reserved, nil
+}
+
+// Release removes the attempt id, reserved by a login that did not check
+// the password after all.
+func (r *PostgresAttempts) Release(ctx context.Context, id int64) error {
+	if _, err := r.m.Q(ctx).Exec(ctx, `delete from login_attempts where id = $1`, id); err != nil {
+		return fmt.Errorf("liberar el intento de ingreso: %w", err)
+	}
+	return nil
+}
+
 // Clear removes every failed login for email.
 func (r *PostgresAttempts) Clear(ctx context.Context, email string) error {
 	if _, err := r.m.Q(ctx).Exec(ctx, `delete from login_attempts where email = $1`, email); err != nil {
