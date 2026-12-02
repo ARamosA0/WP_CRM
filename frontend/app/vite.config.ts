@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
-import { manifest } from './pwa-manifest'
+import { manifest } from './pwa-manifest.ts'
 
 // The API runs apart (cmd/api on :8080). In development and in `vite
 // preview` (used by the e2e tests) the browser talks only to this origin,
