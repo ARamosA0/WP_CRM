@@ -406,6 +406,7 @@ delivery ──► application ──► domain ◄── infrastructure
 | R5 | `platform` y `shared` no importan `modules`. |
 | R6 | `shared` no importa `platform`. |
 | R7 | Solo `cmd/` y `internal/workers/` conectan módulos entre sí (raíz de composición). |
+| R8 | Ningún paquete fuera de `tests/` importa librerías de pruebas con contenedores (`github.com/testcontainers/...`). |
 
 Las reglas se verifican con una **prueba de arquitectura en el pipeline**.
 
