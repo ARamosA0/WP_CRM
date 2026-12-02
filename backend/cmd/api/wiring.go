@@ -25,10 +25,21 @@ import (
 	"github.com/ARamosA0/WP_CRM/backend/internal/shared/notifications"
 )
 
-// newAPI composes the modules over pool and returns the API's handler:
-// every /api/ path goes through RequireSameOrigin, and every route except
-// signup, login and password reset needs a session.
+// newAPI returns the API's handler: the routes of newServer, with every
+// /api/ path behind RequireSameOrigin.
 func newAPI(cfg config.Config, pool *pgxpool.Pool, mailer notifications.Mailer, logger *slog.Logger, now func() time.Time) http.Handler {
+	routes := newServer(cfg, pool, mailer, logger, now).Handler()
+	mux := http.NewServeMux()
+	mux.Handle("/api/", authdelivery.RequireSameOrigin(cfg.PublicOrigin)(routes))
+	mux.Handle("/", routes)
+	return mux
+}
+
+// newServer composes the modules over pool and registers their routes.
+// Every route except signup, login and password reset needs a session.
+// Building it touches no database, so the contract test can list its
+// routes without one.
+func newServer(cfg config.Config, pool *pgxpool.Pool, mailer notifications.Mailer, logger *slog.Logger, now func() time.Time) *httpserver.Server {
 	m := database.NewTxManager(pool)
 	users := usersapp.NewService(usersinfra.NewPostgresRepository(m), m, now)
 	orgs := orgsapp.NewService(orgsinfra.NewPostgresRepository(m), m, eventbus.NewPublisher(m), now)
@@ -50,12 +61,7 @@ func newAPI(cfg config.Config, pool *pgxpool.Pool, mailer notifications.Mailer, 
 	srv := httpserver.New(logger)
 	authdelivery.Register(srv, auth, authdelivery.CookieConfig{Secure: cfg.CookieSecure, TTL: cfg.SessionTTL})
 	orgsdelivery.Register(srv, orgs, authdelivery.RequireSession(auth))
-
-	routes := srv.Handler()
-	mux := http.NewServeMux()
-	mux.Handle("/api/", authdelivery.RequireSameOrigin(cfg.PublicOrigin)(routes))
-	mux.Handle("/", routes)
-	return mux
+	return srv
 }
 
 // userPort is the users module as auth sees it.

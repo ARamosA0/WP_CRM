@@ -1,0 +1,517 @@
+openapi: "3.1.0"
+info:
+  title: WP_CRM API
+  version: "0.1.0"
+  description: |
+    API del CRM de WhatsApp para negocios de barrio (Fase 0: cuentas).
+
+    - La sesión viaja en la cookie `wacrm_session` (HttpOnly, SameSite=Lax).
+    - Toda petición POST, PUT, PATCH o DELETE bajo `/api/` debe traer
+      exactamente el `Origin` de la app y un cuerpo JSON; si no, responde
+      403 `auth.bad_origin` o 415 `request.unsupported_media_type`.
+    - Los errores tienen siempre la forma
+      `{"error":{"code":"<modulo>.<motivo>","message":"<texto en español>"}}`.
+      Un error inesperado es 500 con el código `internal`.
+
+servers:
+  - url: /
+
+tags:
+  - name: salud
+  - name: sesión
+  - name: negocio
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Indica que el proceso está en marcha
+      tags: [salud]
+      security: []
+      responses:
+        "200":
+          description: El proceso responde.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+
+  /api/auth/signup:
+    post:
+      operationId: signUp
+      summary: Registra un negocio con su dueño y abre su sesión
+      tags: [sesión]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+      responses:
+        "201":
+          description: Cuenta creada. La respuesta trae la cookie de sesión.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "403":
+          $ref: "#/components/responses/BadOrigin"
+        "409":
+          $ref: "#/components/responses/EmailTaken"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/auth/login:
+    post:
+      operationId: logIn
+      summary: Ingresa con correo y contraseña
+      tags: [sesión]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Sesión abierta. La respuesta trae la cookie de sesión.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/InvalidCredentials"
+        "403":
+          $ref: "#/components/responses/BadOrigin"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/auth/logout:
+    post:
+      operationId: logOut
+      summary: Cierra la sesión actual
+      description: Borra la sesión y la cookie (Max-Age=0). Debe enviarse con `Content-Type application/json`, aunque no lleve cuerpo.
+      tags: [sesión]
+      security:
+        - session: []
+      responses:
+        "204":
+          description: Sesión cerrada.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/ClearedSessionCookie"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "403":
+          $ref: "#/components/responses/BadOrigin"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/auth/me:
+    get:
+      operationId: getMe
+      summary: Devuelve quién tiene la sesión y su negocio
+      tags: [sesión]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: El usuario y su negocio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/auth/password-reset/request:
+    post:
+      operationId: requestPasswordReset
+      summary: Envía un enlace para cambiar la contraseña
+      description: |
+        Responde 202 para todo cuerpo bien formado, exista o no el correo y
+        aunque el envío falle, para no revelar qué correos tienen cuenta. El
+        enlace es `{origen de la app}/restablecer?token=…`, vale 1 hora y
+        sirve una sola vez.
+      tags: [sesión]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "202":
+          description: Pedido recibido. No tiene cuerpo.
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "403":
+          $ref: "#/components/responses/BadOrigin"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      summary: Cambia la contraseña con el token del enlace
+      description: Al cambiarla se cierran todas las sesiones del usuario.
+      tags: [sesión]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetConfirm"
+      responses:
+        "204":
+          description: Contraseña cambiada.
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "403":
+          $ref: "#/components/responses/BadOrigin"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/organization:
+    get:
+      operationId: getOrganization
+      summary: Devuelve el negocio de la sesión con su horario
+      tags: [negocio]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: El negocio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/organization/hours:
+    put:
+      operationId: updateOrganizationHours
+      summary: Reemplaza el horario de atención del negocio
+      description: Solo el dueño. Los días que no se envían quedan cerrados.
+      tags: [negocio]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessHoursInput"
+      responses:
+        "204":
+          description: Horario guardado.
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "403":
+          description: |
+            El origen no es la app (`auth.bad_origin`) o la sesión no es del
+            dueño (`organization.owner_only`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: wacrm_session
+      description: Token de sesión. En la base solo se guarda su SHA-256.
+
+  headers:
+    SessionCookie:
+      description: "`wacrm_session=<token>; Path=/; Max-Age=<SESSION_TTL>; HttpOnly; SameSite=Lax`, con `Secure` salvo en desarrollo local."
+      schema:
+        type: string
+    ClearedSessionCookie:
+      description: "`wacrm_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`."
+      schema:
+        type: string
+
+  responses:
+    Invalid:
+      description: |
+        Datos inválidos. Códigos posibles: `request.invalid_json`,
+        `request.too_large`, `user.email_invalid`, `user.name_invalid`,
+        `auth.password_too_short`, `auth.password_too_long`,
+        `auth.reset_invalid`, `organization.name_invalid`,
+        `organization.business_type_invalid`, `organization.timezone_invalid`,
+        `organization.hours_invalid`, `organization.hours_overlap` y
+        `organization.hours_too_many`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    AuthRequired:
+      description: Falta la sesión o venció (`auth.required`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InvalidCredentials:
+      description: Correo o contraseña incorrectos (`auth.invalid_credentials`). Es el mismo error si el correo no existe.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadOrigin:
+      description: La petición no viene del origen de la app (`auth.bad_origin`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: El negocio no existe para la sesión (`organization.not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    EmailTaken:
+      description: Ya existe una cuenta con ese correo (`auth.email_taken`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: El cuerpo no es JSON (`request.unsupported_media_type`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyAttempts:
+      description: 5 intentos fallidos con ese correo en 15 minutos (`auth.too_many_attempts`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: Error inesperado (`internal`). Nunca revela la causa.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Identificador estable con la forma `<modulo>.<motivo>`.
+              examples: [auth.invalid_credentials]
+            message:
+              type: string
+              description: Texto para el usuario, en español.
+
+    SignUpRequest:
+      type: object
+      additionalProperties: false
+      required: [business_name, business_type, owner_name, email, password]
+      properties:
+        business_name:
+          type: string
+          description: De 2 a 80 caracteres, sin contar los espacios de los extremos.
+          examples: [Zapatería Lupita]
+        business_type:
+          $ref: "#/components/schemas/BusinessType"
+        timezone:
+          type: string
+          description: Zona IANA. Vacía o ausente significa `America/Lima`.
+          examples: [America/Lima]
+        owner_name:
+          type: string
+          description: De 1 a 80 caracteres.
+        email:
+          type: string
+          format: email
+          description: Se recorta y se pasa a minúsculas.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: De 8 a 128 caracteres (no bytes).
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+
+    PasswordResetConfirm:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          description: El token del enlace del correo.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    Profile:
+      type: object
+      required: [user, organization]
+      properties:
+        user:
+          type: object
+          required: [id, name, email]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            email:
+              type: string
+        organization:
+          type: object
+          required: [id, name, business_type]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            business_type:
+              $ref: "#/components/schemas/BusinessType"
+
+    BusinessType:
+      type: string
+      enum: [zapateria, sastreria, bodega, tienda, otro]
+
+    Organization:
+      type: object
+      required: [id, name, business_type, timezone, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        business_type:
+          $ref: "#/components/schemas/BusinessType"
+        timezone:
+          type: string
+          examples: [America/Lima]
+        hours:
+          $ref: "#/components/schemas/BusinessHours"
+
+    BusinessHours:
+      type: object
+      description: Los siete días, siempre presentes. Un día cerrado es `[]`.
+      additionalProperties: false
+      required: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+      properties:
+        monday: { $ref: "#/components/schemas/DayHours" }
+        tuesday: { $ref: "#/components/schemas/DayHours" }
+        wednesday: { $ref: "#/components/schemas/DayHours" }
+        thursday: { $ref: "#/components/schemas/DayHours" }
+        friday: { $ref: "#/components/schemas/DayHours" }
+        saturday: { $ref: "#/components/schemas/DayHours" }
+        sunday: { $ref: "#/components/schemas/DayHours" }
+
+    BusinessHoursInput:
+      type: object
+      description: Igual que BusinessHours, pero los días que faltan quedan cerrados.
+      additionalProperties: false
+      properties:
+        monday: { $ref: "#/components/schemas/DayHours" }
+        tuesday: { $ref: "#/components/schemas/DayHours" }
+        wednesday: { $ref: "#/components/schemas/DayHours" }
+        thursday: { $ref: "#/components/schemas/DayHours" }
+        friday: { $ref: "#/components/schemas/DayHours" }
+        saturday: { $ref: "#/components/schemas/DayHours" }
+        sunday: { $ref: "#/components/schemas/DayHours" }
+
+    DayHours:
+      type: array
+      description: Hasta 3 intervalos que no se cruzan.
+      maxItems: 3
+      items:
+        $ref: "#/components/schemas/Interval"
+
+    Interval:
+      type: object
+      description: Intervalo [open, close) en la hora local del negocio.
+      additionalProperties: false
+      required: [open, close]
+      properties:
+        open:
+          $ref: "#/components/schemas/Clock"
+        close:
+          $ref: "#/components/schemas/Clock"
+
+    Clock:
+      type: string
+      description: Hora `HH:MM` de `00:00` a `24:00` (24:00 cierra a medianoche).
+      pattern: "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+      examples: ["09:00", "24:00"]
