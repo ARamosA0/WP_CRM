@@ -1,0 +1,118 @@
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, expect } from 'vitest'
+import type { Profile, SignUpInput } from '../auth/useSession'
+
+// A fake of the API (backend/api/openapi.yaml) for the app's tests. It keeps
+// one session, like the cookie would: signing up or in opens it, logging
+// out closes it, and /api/auth/me answers from it. A test changes one
+// answer with server.use(...); mockApi() undoes that after each test.
+
+// The account the fake knows.
+export const LUPITA = { email: 'lupita@example.com', password: 'ñandú-2026' }
+
+export const lupita: Profile = {
+  user: { id: '6f1c3b0e-2a4d-4e8f-9b7a-1c2d3e4f5a6b', name: 'Lupita', email: LUPITA.email },
+  organization: { id: '0d9e8f7a-6b5c-4d3e-8f2a-1b0c9d8e7f6a', name: 'Zapatería Lupita', business_type: 'zapateria' },
+}
+
+// The token of the reset link that still works.
+export const RESET_TOKEN = 'token-del-correo'
+
+// apiError answers with the API's uniform error body.
+export function apiError(status: number, code: string, message = 'Mensaje del servidor.') {
+  return HttpResponse.json({ error: { code, message } }, { status })
+}
+
+let session: Profile | null = null
+
+// signIn opens a session in the fake, as if the browser had the cookie.
+export function signIn(profile: Profile = lupita) {
+  session = profile
+}
+
+const handlers = [
+  http.get('/api/auth/me', () =>
+    session ? HttpResponse.json(session) : apiError(401, 'auth.required', 'Ingresa para continuar.'),
+  ),
+  http.post('/api/auth/signup', async ({ request }) => {
+    const body = (await request.json()) as SignUpInput
+    session = {
+      user: { id: lupita.user.id, name: body.owner_name, email: body.email },
+      organization: { id: lupita.organization.id, name: body.business_name, business_type: body.business_type },
+    }
+    return HttpResponse.json(session, { status: 201 })
+  }),
+  http.post('/api/auth/login', async ({ request }) => {
+    const { email, password } = (await request.json()) as { email: string; password: string }
+    if (email !== LUPITA.email || password !== LUPITA.password) {
+      return apiError(401, 'auth.invalid_credentials')
+    }
+    session = lupita
+    return HttpResponse.json(lupita)
+  }),
+  http.post('/api/auth/logout', () => {
+    if (!session) return apiError(401, 'auth.required')
+    session = null
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.post('/api/auth/password-reset/request', () => new HttpResponse(null, { status: 202 })),
+  http.post('/api/auth/password-reset/confirm', async ({ request }) => {
+    const { token } = (await request.json()) as { token: string }
+    return token === RESET_TOKEN ? new HttpResponse(null, { status: 204 }) : apiError(400, 'auth.reset_invalid')
+  }),
+]
+
+export const server = setupServer(...handlers)
+
+// SentRequest is a request the app made, as the server saw it.
+export type SentRequest = { method: string; path: string; contentType: string | null; body: Promise<string> }
+
+const sent: SentRequest[] = []
+
+// sentTo lists the requests the app made to a method and path in this test.
+export function sentTo(method: string, path: string): SentRequest[] {
+  return sent.filter((r) => r.method === method && r.path === path)
+}
+
+// mockApi starts the fake for the test file that calls it. A request with
+// no handler fails the test that made it.
+export function mockApi() {
+  const unhandled: string[] = []
+  beforeAll(() => {
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url)
+      sent.push({
+        method: request.method,
+        path: url.pathname,
+        contentType: request.headers.get('content-type'),
+        body: request.clone().text(),
+      })
+    })
+    server.events.on('request:unhandled', ({ request }) => {
+      unhandled.push(`${request.method} ${request.url}`)
+    })
+    // MSW 3 calls onUnhandledRequest onUnhandledFrame.
+    server.listen({ onUnhandledFrame: 'error' })
+  })
+  afterEach(() => {
+    server.resetHandlers()
+    session = null
+    sent.length = 0
+    expect(unhandled.splice(0), 'peticiones sin handler en el fake de la API').toEqual([])
+  })
+  afterAll(() => {
+    server.events.removeAllListeners()
+    server.close()
+  })
+}
+
+// gate holds a response until the test releases it, to look at the screen
+// while a request is in flight.
+export function gate() {
+  let release!: () => void
+  const opened = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { opened, release }
+}
