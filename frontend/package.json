@@ -1,0 +1,10 @@
+{
+  "name": "wacrm-frontend",
+  "private": true,
+  "workspaces": [
+    "app"
+  ],
+  "engines": {
+    "node": ">=26"
+  }
+}
