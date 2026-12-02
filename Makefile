@@ -2,9 +2,9 @@ GOLANGCI_LINT_VERSION := v2.15.0
 # Se puede sobrescribir con un binario instalado: make lint GOLANGCI_LINT=golangci-lint
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: ci fmt-check vet lint arch contract test-unit test-integration migrate
+.PHONY: ci fmt-check vet lint arch contract test-unit test-integration test-frontend migrate
 
-ci: fmt-check vet lint arch contract test-unit test-integration
+ci: fmt-check vet lint arch contract test-unit test-integration test-frontend
 
 fmt-check:
 	@out="$$(gofmt -l backend)" || exit 1; \
@@ -37,6 +37,10 @@ test-unit:
 # -count=1: siempre contra Docker real, nunca un resultado de la caché.
 test-integration:
 	cd backend && go test -count=1 ./...
+
+# Frontend: instalación limpia desde el lockfile, lint, tipos y pruebas.
+test-frontend:
+	cd frontend && npm ci && npm run lint -w app && npm run typecheck -w app && npm test -w app -- --run
 
 # Aplica las migraciones con MIGRATIONS_DATABASE_URL (ver .env.example).
 migrate:
