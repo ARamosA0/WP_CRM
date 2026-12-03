@@ -9,8 +9,8 @@ export function HoyPage() {
       <Section>
         {session && (
           <div className="mb-5">
-            <p className="text-lg font-bold">Hola, {session.profile.user.name}</p>
-            <p className="text-gris">{session.profile.organization.name}</p>
+            <p className="text-lg font-bold wrap-anywhere">Hola, {session.profile.user.name}</p>
+            <p className="text-gris wrap-anywhere">{session.profile.organization.name}</p>
           </div>
         )}
         <EmptyState>Aquí verás a quién contestar y a quién dar seguimiento.</EmptyState>

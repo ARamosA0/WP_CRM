@@ -81,7 +81,7 @@ export function RegisterPage() {
         <SubmitButton pending={signUp.isPending}>Crear cuenta gratis</SubmitButton>
       </form>
       <p className="mt-5 text-center">
-        <Link to="/ingresar" className="font-bold text-anil underline underline-offset-4">
+        <Link to="/ingresar" className="font-bold text-anil inline-flex min-h-11 items-center underline underline-offset-4">
           Ya tengo cuenta
         </Link>
       </p>

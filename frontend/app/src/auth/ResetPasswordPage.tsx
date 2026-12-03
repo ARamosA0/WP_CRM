@@ -45,7 +45,7 @@ export function ResetPasswordPage() {
         </form>
       )}
       <p className="mt-5 text-center">
-        <Link to="/recuperar" className="text-anil underline underline-offset-4">
+        <Link to="/recuperar" className="text-anil inline-flex min-h-11 items-center underline underline-offset-4">
           Pedir un enlace nuevo
         </Link>
       </p>

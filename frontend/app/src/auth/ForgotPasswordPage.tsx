@@ -37,7 +37,7 @@ export function ForgotPasswordPage() {
         </form>
       )}
       <p className="mt-5 text-center">
-        <Link to="/ingresar" className="text-anil underline underline-offset-4">
+        <Link to="/ingresar" className="text-anil inline-flex min-h-11 items-center underline underline-offset-4">
           Volver a ingresar
         </Link>
       </p>

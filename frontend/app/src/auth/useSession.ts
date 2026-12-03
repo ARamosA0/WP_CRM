@@ -19,6 +19,12 @@ export type ResetConfirmInput = { token: string; password: string }
 
 export const meKey = ['me'] as const
 
+// 'always': without a connection the request is tried and fails at once,
+// so the screen says "No hay conexión" instead of waiting in silence (by
+// default TanStack Query pauses it while the browser is offline, and sends
+// it on its own later).
+const networkMode = 'always'
+
 // useMe asks the API who holds the session.
 export function useMe(): UseQueryResult<Profile, ApiError> {
   return useQuery<Profile, ApiError>({ queryKey: meKey, queryFn: () => api<Profile>('/api/auth/me') })
@@ -29,6 +35,7 @@ export function useMe(): UseQueryResult<Profile, ApiError> {
 export function useSignUp(): UseMutationResult<Profile, ApiError, SignUpInput> {
   const queryClient = useQueryClient()
   return useMutation<Profile, ApiError, SignUpInput>({
+    networkMode,
     mutationFn: (input) => api<Profile>('/api/auth/signup', { method: 'POST', body: input }),
     onSuccess: (profile) => queryClient.setQueryData(meKey, profile),
   })
@@ -37,6 +44,7 @@ export function useSignUp(): UseMutationResult<Profile, ApiError, SignUpInput> {
 export function useLogin(): UseMutationResult<Profile, ApiError, LoginInput> {
   const queryClient = useQueryClient()
   return useMutation<Profile, ApiError, LoginInput>({
+    networkMode,
     mutationFn: (input) => api<Profile>('/api/auth/login', { method: 'POST', body: input }),
     onSuccess: (profile) => queryClient.setQueryData(meKey, profile),
   })
@@ -44,18 +52,21 @@ export function useLogin(): UseMutationResult<Profile, ApiError, LoginInput> {
 
 export function useLogout(): UseMutationResult<void, ApiError, void> {
   return useMutation<void, ApiError, void>({
+    networkMode,
     mutationFn: () => api<void>('/api/auth/logout', { method: 'POST' }),
   })
 }
 
 export function useRequestReset(): UseMutationResult<void, ApiError, ResetRequestInput> {
   return useMutation<void, ApiError, ResetRequestInput>({
+    networkMode,
     mutationFn: (input) => api<void>('/api/auth/password-reset/request', { method: 'POST', body: input }),
   })
 }
 
 export function useConfirmReset(): UseMutationResult<void, ApiError, ResetConfirmInput> {
   return useMutation<void, ApiError, ResetConfirmInput>({
+    networkMode,
     mutationFn: (input) => api<void>('/api/auth/password-reset/confirm', { method: 'POST', body: input }),
   })
 }

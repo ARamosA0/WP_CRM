@@ -54,10 +54,10 @@ export function LoginPage() {
         <SubmitButton pending={login.isPending}>Ingresar</SubmitButton>
       </form>
       <p className="mt-5 flex flex-col items-center gap-3">
-        <Link to="/recuperar" className="text-anil underline underline-offset-4">
+        <Link to="/recuperar" className="text-anil inline-flex min-h-11 items-center underline underline-offset-4">
           Olvidé mi contraseña
         </Link>
-        <Link to="/registro" className="font-bold text-anil underline underline-offset-4">
+        <Link to="/registro" className="font-bold text-anil inline-flex min-h-11 items-center underline underline-offset-4">
           Crear cuenta gratis
         </Link>
       </p>

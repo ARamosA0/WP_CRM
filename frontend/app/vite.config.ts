@@ -18,6 +18,8 @@ export default defineConfig({
       includeAssets: ['icon.svg'],
       manifest,
       workbox: {
+        // The fonts too: the identity promises the type works offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // The API must never be answered from the cache.
         navigateFallbackDenylist: [/^\/api\//],
       },
@@ -26,6 +28,10 @@ export default defineConfig({
   server: { proxy: api },
   preview: { proxy: api },
   test: {
+    // One worker per core makes the jsdom files compete for the CPU, and a
+    // logout-then-navigate flow (MasLogout.test.tsx) sometimes did not
+    // settle; with 4 workers it is stable and the suite is just as fast.
+    maxWorkers: 4,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
