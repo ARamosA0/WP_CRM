@@ -1,0 +1,7 @@
+# Solo lo que compila los binarios: sin pruebas ni artefactos locales.
+bin/
+tests/
+**/*_test.go
+**/testdata/
+.env
+.env.*

@@ -1,2 +1,12 @@
 .superpowers/
 .worktrees/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+backend/bin/
+.claude/*.local.md

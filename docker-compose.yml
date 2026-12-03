@@ -1,0 +1,115 @@
+# Servicios para desarrollo local. Los procesos de Go corren fuera de Docker
+# con las variables de .env.example (copiar a .env).
+#
+#   docker compose up -d
+#   make migrate
+#
+# El perfil full corre además todos los procesos en contenedores, con la
+# app en http://localhost:8088 (make smoke lo verifica):
+#
+#   docker compose --profile full up -d --build
+#
+# Los puertos se publican solo en 127.0.0.1: las credenciales son de prueba.
+
+# Una sola imagen del backend para los cuatro procesos.
+x-backend: &backend
+  build: ./backend
+  image: wacrm-backend:local
+
+# Configuración de los procesos en el perfil full: la app se sirve por http
+# en :8088, así que la cookie no lleva Secure.
+x-app-env: &app-env
+  ENV: development
+  DATABASE_URL: postgres://app_login:app_login@db:5432/wacrm?sslmode=disable
+  PUBLIC_ORIGIN: http://localhost:8088
+  COOKIE_SECURE: "false"
+  SMTP_ADDR: mailpit:1025
+  MAIL_FROM: no-responder@localhost
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: wacrm
+      POSTGRES_PASSWORD: wacrm
+      POSTGRES_DB: wacrm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Desde PostgreSQL 18 la imagen guarda los datos bajo /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+      # Crea app_user y app_login la primera vez que se inicia el volumen.
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wacrm -d wacrm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # bandeja web: http://localhost:8025
+
+  # --- Perfil full ---
+
+  # Aplica las migraciones con el rol dueño del esquema y termina. Ese rol
+  # es superusuario: app_user_memberships (SECURITY DEFINER) necesita un
+  # dueño que salte RLS.
+  migrate:
+    <<: *backend
+    profiles: [full]
+    command: ["/app/migrate"]
+    environment:
+      MIGRATIONS_DATABASE_URL: postgres://wacrm:wacrm@db:5432/wacrm?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    profiles: [full]
+    command: ["/app/api"]
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: &after-migrate
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  receptor:
+    <<: *backend
+    profiles: [full]
+    command: ["/app/receptor"]
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on: *after-migrate
+
+  workers:
+    <<: *backend
+    profiles: [full]
+    command: ["/app/workers"]
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on: *after-migrate
+
+  app:
+    profiles: [full]
+    build:
+      context: ./frontend
+      dockerfile: app/Dockerfile
+    image: wacrm-app:local
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  db-data:

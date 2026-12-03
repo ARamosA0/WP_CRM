@@ -22,6 +22,7 @@
   - R5: `platform` y `shared` no importan `modules`.
   - R6: `shared` no importa `platform`.
   - R7: solo `cmd/` e `internal/workers/` conectan módulos.
+  - R8: ningún paquete fuera de `tests/` importa `github.com/testcontainers/...` (agregada en la revisión de la Tarea 4).
 - **Sin RabbitMQ.** Los eventos van por `shared/events.Publisher`, implementado en Postgres.
 - Zona horaria por defecto `America/Lima`. Moneda PEN. Textos visibles en español de Perú.
 - Toda tabla de negocio lleva `organization_id uuid not null` y se protege con `SELECT app_enable_tenant_rls('<tabla>')`. La app se conecta con un rol que **no es superusuario y no tiene BYPASSRLS**.
@@ -495,7 +496,7 @@ func TestNestedInOrgTx_WithDifferentOrg_Fails(t *testing.T) {
 ### Task 7: Bus de eventos en PostgreSQL
 
 **Files:**
-- Create: `backend/internal/shared/events/events.go`, `backend/migrations/00002_eventbus.sql`, `backend/internal/platform/eventbus/publisher.go`, `backend/internal/platform/eventbus/dispatcher.go`
+- Create: `backend/internal/shared/events/events.go`, `backend/migrations/00003_eventbus.sql`, `backend/internal/platform/eventbus/publisher.go`, `backend/internal/platform/eventbus/dispatcher.go`
 - Test: `backend/internal/platform/eventbus/eventbus_test.go`
 
 **Interfaces:**
@@ -578,7 +579,7 @@ func TestDispatch_ExpiredLeaseIsReclaimed(t *testing.T) {
 ### Task 8: Tareas programadas y proceso `workers`
 
 **Files:**
-- Create: `backend/internal/shared/jobs/jobs.go`, `backend/migrations/00003_jobs.sql`, `backend/internal/platform/jobs/scheduler.go`, `backend/internal/platform/jobs/runner.go`, `backend/internal/workers/workers.go`, `backend/cmd/workers/main.go`
+- Create: `backend/internal/shared/jobs/jobs.go`, `backend/migrations/00004_jobs.sql`, `backend/internal/platform/jobs/scheduler.go`, `backend/internal/platform/jobs/runner.go`, `backend/internal/workers/workers.go`, `backend/cmd/workers/main.go`
 - Test: `backend/internal/platform/jobs/jobs_test.go`, `backend/internal/workers/workers_test.go`
 
 **Interfaces:**
@@ -730,7 +731,7 @@ func TestNewOrganization_TrimsNameAndDefaultsTimezone(t *testing.T) {
 
 **Files:**
 - Create:
-  - `backend/migrations/00004_organizations.sql`
+  - `backend/migrations/00005_organizations.sql`
   - `backend/internal/modules/organizations/infrastructure/postgres_repository.go`
   - `backend/internal/modules/organizations/application/service.go`
   - `backend/internal/modules/organizations/delivery/http.go`
@@ -791,7 +792,7 @@ func TestGetOrganization_ReturnsHoursAsHHMM(t *testing.T) {
 
 **Files:**
 - Create:
-  - `backend/migrations/00005_users_auth.sql`
+  - `backend/migrations/00006_users_auth.sql`
   - `backend/internal/modules/users/{domain,application,infrastructure}/…`
   - `backend/internal/modules/auth/domain/{password.go,session.go}`
   - `backend/internal/modules/auth/application/{service.go,ports.go}`
