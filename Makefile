@@ -2,9 +2,9 @@ GOLANGCI_LINT_VERSION := v2.15.0
 # Se puede sobrescribir con un binario instalado: make lint GOLANGCI_LINT=golangci-lint
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: ci fmt-check vet lint arch test-unit test-integration migrate
+.PHONY: ci fmt-check vet lint arch contract test-unit test-integration migrate
 
-ci: fmt-check vet lint arch test-unit test-integration
+ci: fmt-check vet lint arch contract test-unit test-integration
 
 fmt-check:
 	@out="$$(gofmt -l backend)" || exit 1; \
@@ -24,6 +24,11 @@ lint:
 # go test no ve esos cambios; sin esto un resultado viejo ocultaría violaciones.
 arch:
 	cd backend && go test -count=1 ./tests/architecture/...
+
+# Compara backend/api/openapi.yaml con las rutas del router (no requiere Docker).
+# -count=1: como arch, nunca un resultado de la caché.
+contract:
+	cd backend && go test -count=1 -run 'OpenAPI' ./cmd/api/
 
 test-unit:
 	cd backend && go test -short ./...
