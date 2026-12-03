@@ -1,0 +1,40 @@
+/* Tokens of docs/design/identidad-visual.md. The colors must match palette
+   in contrast.ts: contrast.test.ts checks it. */
+@theme {
+  --color-*: initial;
+  --color-tinta: #1B1E33;
+  --color-anil: #26306E;
+  --color-amarillo: #FFC629;
+  --color-papel: #F2F3F7;
+  --color-blanco: #FFFFFF;
+  --color-gris: #565B70;
+  --color-chicha: #BF1E62;
+  --color-rojo: #B42318;
+  --color-verde: #1E7148;
+  --color-borde: #7C8299;
+  --color-anil-suave: #E6E8F4;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-letrero: 'Bungee', 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+
+  /* Base 16 px, ratio 1.2. Nothing below 13 px. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.4375rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 2.0625rem;
+  --text-3xl--line-height: 1.15;
+
+  --radius-letrero: 4px;
+  --radius-control: 10px;
+  --radius-hoja: 16px;
+  --radius-full: 999px;
+}

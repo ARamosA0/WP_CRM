@@ -1,0 +1,8 @@
+# La imagen instala sus dependencias con npm ci: nada local entra.
+**/node_modules/
+**/dist/
+**/dev-dist/
+**/playwright-report/
+**/test-results/
+app/e2e/
+app/tests/

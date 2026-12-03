@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Casero</title>
+  <rect width="512" height="512" fill="#FFC629"/>
+  <!-- Toldo de bodega: franjas añil con festón -->
+  <g fill="#26306E">
+    <rect x="112" y="120" width="288" height="22" rx="6"/>
+    <path d="M112 142h48v52a24 24 0 0 1-48 0z"/>
+    <path d="M208 142h48v52a24 24 0 0 1-48 0z"/>
+    <path d="M304 142h48v52a24 24 0 0 1-48 0z"/>
+  </g>
+  <g fill="#FFFFFF">
+    <path d="M160 142h48v52a24 24 0 0 1-48 0z"/>
+    <path d="M256 142h48v52a24 24 0 0 1-48 0z"/>
+    <path d="M352 142h48v52a24 24 0 0 1-48 0z"/>
+  </g>
+  <!-- Globo de conversación -->
+  <path fill="#26306E" d="M152 238h208a24 24 0 0 1 24 24v84a24 24 0 0 1-24 24H244l-46 38v-38h-46a24 24 0 0 1-24-24v-84a24 24 0 0 1 24-24z"/>
+  <g fill="#FFC629">
+    <circle cx="200" cy="304" r="16"/>
+    <circle cx="256" cy="304" r="16"/>
+    <circle cx="312" cy="304" r="16"/>
+  </g>
+</svg>

@@ -2,9 +2,9 @@ GOLANGCI_LINT_VERSION := v2.15.0
 # Se puede sobrescribir con un binario instalado: make lint GOLANGCI_LINT=golangci-lint
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: ci fmt-check vet lint arch contract test-unit test-integration migrate
+.PHONY: ci fmt-check vet lint arch contract test-unit test-integration test-frontend e2e docker-build smoke adversarial-entrega migrate
 
-ci: fmt-check vet lint arch contract test-unit test-integration
+ci: fmt-check vet lint arch contract test-unit test-integration test-frontend e2e docker-build smoke adversarial-entrega
 
 fmt-check:
 	@out="$$(gofmt -l backend)" || exit 1; \
@@ -37,6 +37,30 @@ test-unit:
 # -count=1: siempre contra Docker real, nunca un resultado de la caché.
 test-integration:
 	cd backend && go test -count=1 ./...
+
+# Frontend: instalación limpia desde el lockfile, lint, tipos y pruebas.
+test-frontend:
+	cd frontend && npm ci && npm run lint -w app && npm run typecheck -w app && npm test -w app -- --run
+
+# Extremo a extremo en celular, tablet y PC (requiere Docker y los puertos
+# 8080 y 4173 libres). Ver scripts/e2e.sh.
+e2e:
+	./scripts/e2e.sh
+
+# Imágenes del perfil full: backend (api, receptor, workers, migrate) y app.
+docker-build:
+	docker compose --profile full build
+
+# Levanta el perfil full y verifica cada proceso desde afuera (requiere los
+# puertos 8080, 8081, 8082 y 8088 libres). Ver scripts/smoke.sh.
+smoke:
+	./scripts/smoke.sh
+
+# Pruebas adversariales del Hito D que necesitan el perfil full de compose
+# (SIGTERM, caída de la base, nginx, contenido de las imágenes). Las que no
+# usan Docker ya corren en test-unit y test-integration.
+adversarial-entrega:
+	cd backend && WACRM_ADVERSARIAL_COMPOSE=1 go test -count=1 ./tests/adversarial/fase0-entrega/
 
 # Aplica las migraciones con MIGRATIONS_DATABASE_URL (ver .env.example).
 migrate:
