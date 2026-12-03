@@ -4,7 +4,9 @@ import { defineConfig } from '@playwright/test'
 // (the API, and `vite preview` on :4173 with /api proxied to it), so there
 // is no webServer here.
 export default defineConfig({
-  testDir: './e2e',
+  // e2e/ and the adversarial specs (tests/adversarial/<feature>/*.spec.ts).
+  testDir: '.',
+  testMatch: ['e2e/*.spec.ts', 'tests/adversarial/**/*.spec.ts'],
   fullyParallel: false,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
