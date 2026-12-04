@@ -122,61 +122,68 @@ Los precios son mensuales, en soles. Cada plan incluye todo lo del plan anterior
 
 ### 1. Stack de la Fase 1
 
+*Refinada con `/story` y aprobada por el dueño del producto el 2026-12-04.*
+
 #### Historia
 Como dueño del producto, quiero dejar escrito el stack de las piezas nuevas de la Fase 1, para no decidir tecnología a mitad de una historia.
 
 #### Criterios de aceptación
-- [ ] Dado el stack de la Fase 0 (Go, PostgreSQL con RLS, bus de eventos en Postgres y una PWA con React y Tailwind), cuando se lee el documento de stack, entonces cada pieza nueva tiene una elección con su porqué. Las piezas nuevas son: tiempo real, Web Push, landing estática, cliente de la API de Meta, cifrado de los tokens y formato de exportación de datos.
+- [ ] Dado el stack de la Fase 0, cuando se lee el documento de stack, entonces cada pieza nueva tiene una elección con su porqué: tiempo real, Web Push, landing estática, cliente de la API de Meta, cifrado de tokens y formato de exportación.
+- [ ] Dado lo que el documento dice de Meta (versión de la Graph API, Embedded Signup v4 con coexistencia y webhooks de la fase), cuando se compara con la documentación oficial vigente, entonces coincide, con la fecha de la consulta.
 - [ ] Dado cada servicio externo nuevo (Meta y Web Push), cuando corren las pruebas, entonces un servidor falso lo reemplaza y `make ci` no sale a internet.
 
 #### Plan
-- Partir de lo que el diseño ya fija:
-  - WebSocket desde la api (§7.6).
-  - Web Push con VAPID (§7.5).
-  - Landing en React renderizada a HTML estático (§7.6).
-  - Embedded Signup v4 (§4).
-  - AES-GCM, con la clave fuera de la base (§7.7).
-- Elegir la versión de la Graph API de Meta, y librerías solo donde no alcance la biblioteca estándar.
-- Escribir las elecciones en un documento corto.
+- Partir de lo que el diseño ya fija (VAPID, landing en HTML estático, Embedded Signup v4, AES-GCM) y de lo que el código ya usa.
+- **Tiempo real (decisión del dueño del producto, 2026-12-04):** la app consulta cada pocos segundos con TanStack Query, mientras la pantalla está visible. El documento fija el intervalo y registra el cambio frente al diseño §7.6, que pedía WebSocket.
+- Verificar en la documentación oficial de Meta la versión vigente y los pasos de alta con coexistencia.
+- Elegir cada pieza prefiriendo la biblioteca estándar y lo que ya está en el repositorio, y definir cómo se arma cada servidor falso para las pruebas.
+- Escribirlo en un documento corto junto al plan de la fase.
 
 #### Fuera de alcance
-- IA (Fase 3), Mercado Pago y almacenamiento de archivos (Fase 2), RabbitMQ.
+- WebSocket: se agrega después, si las consultas periódicas no alcanzan.
+- Modelo de IA (D1), Mercado Pago, almacenamiento S3 y hosting.
+- Crear la app en Meta for Developers: es parte del trámite D8.
 
 #### Sugerencias (tú decides)
-- Seguir con `net/http` y pgx como en la Fase 0. El código actual no usa frameworks y las reglas R1–R8 se verifican sobre él.
+- **Cliente de Meta propio sobre `net/http`:** el backend no usa SDKs, y Meta no publica uno oficial para Go.
 
 ---
 
 ### 2. Conectar WhatsApp y ver los mensajes que llegan (esqueleto)
 
+*Refinada con `/story` y aprobada por el dueño del producto el 2026-12-04: una sola historia y un solo PR.*
+
 #### Historia
 Como dueño de un negocio, quiero conectar mi WhatsApp Business y ver en Chats los mensajes que me escriben, para atender desde la app sin dejar de usar mi celular.
 
 #### Criterios de aceptación
-- [ ] Dado un dueño con sesión que usa WhatsApp Business en su celular, cuando completa "Conectar WhatsApp", entonces la app muestra su número como conectado, y él sigue usando WhatsApp en el celular.
-- [ ] Dado un dueño que usa WhatsApp normal, cuando entra a "Conectar WhatsApp", entonces la app le explica cómo pasarse a WhatsApp Business conservando su número y sus chats, antes de empezar la conexión.
-- [ ] Dado un número conectado, cuando una persona le escribe, entonces el mensaje aparece en Chats sin recargar y una sola vez, aunque Meta lo reenvíe. La persona queda como cliente, con su teléfono y su nombre de perfil de WhatsApp.
+- [ ] Dado un dueño con sesión y sin número conectado, cuando completa "Conectar WhatsApp" con su WhatsApp Business, entonces NIMBRA muestra su número como conectado y él sigue usando WhatsApp en el celular. Si la conexión falla o la cancela, la app se lo dice y puede intentarlo de nuevo.
+- [ ] Dado un dueño que responde que usa WhatsApp normal, cuando entra a "Conectar WhatsApp", entonces la app le explica cómo pasarse a WhatsApp Business conservando su número y sus chats, antes de empezar la conexión.
+- [ ] Dado un número conectado, cuando una persona le escribe, entonces el mensaje aparece en Chats sin recargar y una sola vez, aunque Meta lo reenvíe. La persona queda como cliente con su teléfono y su nombre de perfil. Si el mensaje no es texto, Chats muestra de qué tipo es (foto, audio…).
 
 #### Plan
-- **Receptor:** verifica la firma de cada webhook de Meta, lo guarda una sola vez por su id externo, lo publica al bus y responde de inmediato.
+- **Receptor:**
+  - Responde la verificación de Meta.
+  - Comprueba la firma de cada webhook.
+  - Guarda el cuerpo crudo una sola vez por id, lo publica al bus y responde de inmediato.
 - **`channels`:**
-  - Alta con Embedded Signup v4: cambia el código por el token (cifrado) y suscribe el número a los webhooks.
-  - Convierte el webhook de mensajes en "mensaje recibido".
-- **`leads` y `conversations`:** `leads` crea el cliente la primera vez que escribe un número; `conversations` guarda el mensaje y lo envía a la app en tiempo real.
+  - Embedded Signup v4 en modo coexistencia: cambia el código por el token cifrado, guarda el número del negocio y suscribe la app a los webhooks.
+  - Convierte cada mensaje entrante en "mensaje recibido" del negocio dueño de ese número.
+- **`leads` y `conversations`:** `leads` crea el cliente la primera vez que escribe un número; `conversations` guarda el mensaje, y Chats lo trae en su siguiente consulta.
 - **App** (con `frontend-design`):
-  - Paso "Conectar WhatsApp", después del registro y también desde Más.
+  - "Conectar WhatsApp" en Hoy mientras no haya número, y en Más.
+  - La pregunta "¿Usas WhatsApp Business?", con la guía si responde que no.
   - Chats, con la lista y la conversación.
-- **Servidor falso de Meta** para las pruebas de integración y de extremo a extremo.
+- **Servidor falso de Meta** (intercambio del código, suscripción y webhooks firmados) para las pruebas de integración y e2e. El SDK de Facebook se simula en las e2e.
 
 #### Fuera de alcance
-- Contestar (#4), ecos del celular (#5), archivos (#6), desconexión (#7), ventas (#8) e historial (#11).
-- Números que viven solo en la API, sin app en el celular.
+- Contestar (#4), ecos (#5), ver archivos (#6), desconexión (#7), ventas (#8) e historial (#11).
+- Más de un número por negocio y números solo de API.
+- Probar con Meta real: espera la app de Meta, el hosting y el trámite D8.
 
 #### Sugerencias (tú decides)
-- **Orden por conversación:** usar como clave de partición del bus la conversación, que el despachador ya soporta. Así, los mensajes de un chat se procesan en orden.
-- **Puerto fijo del receptor:**
-  - En el compose, el receptor publica el puerto fijo 8081. Fue un caso dudoso del Hito D: impide levantar 2 réplicas, que es lo que pide §7.1.
-  - Conviene resolverlo en esta historia, que es cuando el receptor empieza a recibir webhooks.
+- **Clave de partición:** usar la conversación, que el despachador ya soporta, para que los mensajes de un chat se procesen en orden.
+- **Puerto del receptor:** quitar el puerto fijo 8081 del compose. Así se pueden levantar las 2 réplicas que pide §7.1.
 
 ---
 
