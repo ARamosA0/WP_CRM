@@ -1,5 +1,6 @@
 import { useOptionalSession } from '../auth/SessionContext'
 import { EmptyState, Letrero, Section } from '../shell/Letrero'
+import { ConnectInvite } from '../whatsapp/WhatsAppStatus'
 
 export function HoyPage() {
   const session = useOptionalSession()
@@ -13,6 +14,7 @@ export function HoyPage() {
             <p className="text-gris wrap-anywhere">{session.profile.organization.name}</p>
           </div>
         )}
+        {session && <ConnectInvite />}
         <EmptyState>Aquí verás a quién contestar y a quién dar seguimiento.</EmptyState>
       </Section>
     </>

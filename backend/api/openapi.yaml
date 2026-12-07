@@ -20,6 +20,8 @@ tags:
   - name: salud
   - name: sesión
   - name: negocio
+  - name: whatsapp
+  - name: chats
 
 paths:
   /healthz:
@@ -257,6 +259,168 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/channels/whatsapp/setup:
+    get:
+      operationId: getWhatsAppSetup
+      summary: Devuelve la app de Meta con la que el navegador abre Embedded Signup
+      tags: [whatsapp]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: La app de Meta del ambiente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppSetup"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/channels/whatsapp:
+    get:
+      operationId: getWhatsAppConnection
+      summary: Indica si el negocio tiene un número de WhatsApp conectado
+      tags: [whatsapp]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: La conexión del negocio; sin número es `{"connected":false}`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppConnection"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/channels/whatsapp/connect:
+    post:
+      operationId: connectWhatsApp
+      summary: Conecta el número de WhatsApp Business que el dueño eligió en Embedded Signup
+      description: |
+        Solo el dueño. Canjea el código de Embedded Signup por el token del
+        negocio (que se guarda cifrado), lee el número y suscribe la app a
+        sus webhooks. Un negocio tiene un solo número.
+      tags: [whatsapp]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhatsAppConnectRequest"
+      responses:
+        "200":
+          description: Número conectado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppConnection"
+        "400":
+          description: |
+            Datos inválidos (`request.invalid_json`, `request.too_large`,
+            `channels.invalid_signup`) o Meta rechazó la conexión, por
+            ejemplo porque el código venció (`channels.connection_failed`).
+            Se puede intentar de nuevo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "403":
+          description: |
+            El origen no es la app (`auth.bad_origin`) o la sesión no es del
+            dueño (`channels.owner_only`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: |
+            El negocio ya tiene un número (`channels.already_connected`) o
+            el número ya está conectado a otro negocio
+            (`channels.number_taken`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/conversations:
+    get:
+      operationId: listConversations
+      summary: Lista las conversaciones del negocio, la más reciente primero
+      description: La app la consulta cada 5 segundos mientras Chats está en pantalla.
+      tags: [chats]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Las conversaciones, cada una con su último mensaje.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Conversation"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/conversations/{id}/messages:
+    get:
+      operationId: listConversationMessages
+      summary: Devuelve los mensajes de una conversación, el más antiguo primero
+      tags: [chats]
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Los mensajes.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "404":
+          description: El negocio no tiene esa conversación (`conversation.not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/Internal"
 
@@ -510,6 +674,89 @@ components:
         close:
           $ref: "#/components/schemas/Clock"
 
+    WhatsAppSetup:
+      type: object
+      additionalProperties: false
+      required: [app_id, config_id, graph_version]
+      properties:
+        app_id:
+          type: string
+          description: Id de la app de Meta, para cargar el SDK de Facebook.
+        config_id:
+          type: string
+          description: Configuración de Embedded Signup de la app.
+        graph_version:
+          type: string
+          description: Versión de la Graph API, por ejemplo `v26.0`.
+          examples: ["v26.0"]
+    WhatsAppConnection:
+      type: object
+      additionalProperties: false
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+        display_phone_number:
+          type: string
+          description: El número como lo muestra WhatsApp. Solo si está conectado.
+          examples: ["+51 987 654 321"]
+        verified_name:
+          type: string
+          description: Nombre del negocio verificado por Meta. Solo si está conectado.
+    WhatsAppConnectRequest:
+      type: object
+      additionalProperties: false
+      required: [code, waba_id]
+      properties:
+        code:
+          type: string
+          description: Código que devuelve `FB.login`; vence en minutos y sirve una vez.
+        waba_id:
+          type: string
+          description: Cuenta de WhatsApp Business del evento `WA_EMBEDDED_SIGNUP`.
+        phone_number_id:
+          type: string
+          description: |
+            Número del evento `WA_EMBEDDED_SIGNUP`. Si el evento no lo trae,
+            la API toma el primer número de la cuenta.
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [id, contact_name, last_message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        contact_name:
+          type: string
+          description: Nombre de perfil de WhatsApp de la persona; puede estar vacío.
+        contact_phone:
+          type: string
+          description: Teléfono de la persona, solo si WhatsApp lo comparte.
+          examples: ["51911222333"]
+        last_message:
+          $ref: "#/components/schemas/Message"
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, direction, type, text, sent_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [in, out]
+          description: "`in`: lo escribió la persona; `out`: el negocio."
+        type:
+          type: string
+          description: Tipo de WhatsApp (`text`, `image`, `audio`, `video`, `document`, `sticker`, `location`…).
+        text:
+          type: string
+          description: El texto, o el pie de una foto, video o documento; vacío en otros tipos.
+        sent_at:
+          type: string
+          format: date-time
     Clock:
       type: string
       description: Hora `HH:MM` de `00:00` a `24:00` (24:00 cierra a medianoche).

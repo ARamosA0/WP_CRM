@@ -477,7 +477,7 @@ Las reglas se verifican con una **prueba de arquitectura en el pipeline**.
   - `app`: la PWA. React, TypeScript, Tailwind y Vite.
   - `landing`: React renderizado a HTML estático. Fase 1.
 - Diseño pensado primero para el celular, con celular, tablet y PC como objetivos de igual importancia.
-- **Tiempo real** por WebSocket desde la `api`.
+- **Tiempo real** por WebSocket desde la `api`. **Cambio del 2026-12-04, por decisión del dueño del producto:** en la Fase 1 se usan consultas periódicas desde la app. El WebSocket se agrega después, si hace falta. Ver `docs/superpowers/plans/2026-12-04-fase-1-stack.md`.
 - **Textos en español de Perú**, preparados para traducción.
 
 ### 7.7 Seguridad y privacidad

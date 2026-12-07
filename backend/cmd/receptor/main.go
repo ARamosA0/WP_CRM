@@ -1,7 +1,6 @@
-// Command receptor will receive the webhooks of Meta and Mercado Pago and
-// the clicks of the source links (design §7.1). For now it only answers
-// GET /healthz on RECEPTOR_ADDR, so the process, its image and its
-// deployment exist before the webhooks are designed.
+// Command receptor receives the webhooks of Meta (and, in later phases,
+// Mercado Pago and the clicks of the source links, design §7.1) on
+// RECEPTOR_ADDR, besides GET /healthz.
 package main
 
 import (
@@ -15,7 +14,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	channelsapplication "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/application"
+	channelsdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/delivery"
+	channelsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/infrastructure"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/config"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/eventbus"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
 )
 
@@ -35,9 +41,14 @@ func main() {
 	}
 }
 
-// newServer returns the receptor's routes: only GET /healthz for now.
-func newServer(logger *slog.Logger) *httpserver.Server {
-	return httpserver.New(logger)
+// newServer returns the receptor's routes: GET /healthz and the Meta
+// webhooks, which are kept in the database of pool.
+func newServer(logger *slog.Logger, cfg config.Config, pool *pgxpool.Pool) *httpserver.Server {
+	m := database.NewTxManager(pool)
+	channels := channelsapplication.NewService(channelsinfra.NewPostgresInbox(m), m, eventbus.NewPublisher(m))
+	srv := httpserver.New(logger)
+	channelsdelivery.RegisterWebhooks(srv, logger, channels, cfg.MetaWebhookVerifyToken, cfg.MetaAppSecret)
+	return srv
 }
 
 func run(logger *slog.Logger) error {
@@ -45,12 +56,21 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.RequireMetaWebhooks(); err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
 	httpSrv := &http.Server{
-		Handler:           newServer(logger).Handler(),
+		Handler:           newServer(logger, cfg, pool).Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		IdleTimeout:       idleTimeout,
