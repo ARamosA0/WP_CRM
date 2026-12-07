@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
@@ -51,6 +52,20 @@ type Config struct {
 	// MetaAppSecret is the secret of the Meta app; it signs every webhook
 	// notification (X-Hub-Signature-256).
 	MetaAppSecret string
+	// MetaAppID is the id of the Meta app; the browser loads the Facebook
+	// SDK with it.
+	MetaAppID string
+	// MetaConfigID is the Embedded Signup configuration of the Meta app.
+	MetaConfigID string
+	// MetaGraphURL is the base URL of the Graph API (a fake one in tests);
+	// empty means the real one.
+	MetaGraphURL string
+	// MetaGraphVersion is the Graph API version, such as v26.0; empty means
+	// the one the channels module was written for.
+	MetaGraphVersion string
+	// TokenEncryptionKey is the base64 of the 32-byte key that encrypts the
+	// access tokens of Meta in the database.
+	TokenEncryptionKey string
 }
 
 // Load reads the configuration through getenv (os.Getenv in production).
@@ -78,6 +93,11 @@ func Load(getenv func(string) string) (Config, error) {
 
 		MetaWebhookVerifyToken: getenv("META_WEBHOOK_VERIFY_TOKEN"),
 		MetaAppSecret:          getenv("META_APP_SECRET"),
+		MetaAppID:              getenv("META_APP_ID"),
+		MetaConfigID:           getenv("META_CONFIG_ID"),
+		MetaGraphURL:           getenv("META_GRAPH_URL"),
+		MetaGraphVersion:       getenv("META_GRAPH_VERSION"),
+		TokenEncryptionKey:     getenv("TOKEN_ENCRYPTION_KEY"),
 	}
 
 	var errs []error
@@ -136,6 +156,34 @@ func (c Config) RequireMetaWebhooks() error {
 	}
 	return nil
 }
+
+// RequireMetaConnect reports, naming each one, the variables the WhatsApp
+// connection needs that are missing or invalid: the Meta app and the 32-byte
+// key, in base64, that encrypts the access tokens.
+func (c Config) RequireMetaConnect() error {
+	var errs []error
+	for _, v := range []struct{ name, value string }{
+		{"META_APP_ID", c.MetaAppID},
+		{"META_CONFIG_ID", c.MetaConfigID},
+		{"META_APP_SECRET", c.MetaAppSecret},
+	} {
+		if v.value == "" {
+			errs = append(errs, missing(v.name))
+		}
+	}
+	if c.TokenEncryptionKey == "" {
+		errs = append(errs, missing("TOKEN_ENCRYPTION_KEY"))
+	} else if key, err := base64.StdEncoding.DecodeString(c.TokenEncryptionKey); err != nil || len(key) != tokenKeySize {
+		errs = append(errs, fmt.Errorf("TOKEN_ENCRYPTION_KEY debe ser %d bytes en base64 (genera una con: openssl rand -base64 32)", tokenKeySize))
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("configuración inválida: %w", errors.Join(errs...))
+	}
+	return nil
+}
+
+// tokenKeySize is the size of the AES-256 key of TOKEN_ENCRYPTION_KEY.
+const tokenKeySize = 32
 
 func missing(name string) error {
 	return fmt.Errorf("falta la variable de entorno %s", name)

@@ -83,6 +83,11 @@ export PUBLIC_ORIGIN="http://localhost:$app_port"
 export COOKIE_SECURE=false
 export SMTP_ADDR=localhost:1025
 export MAIL_FROM=no-responder@localhost
+export META_WEBHOOK_VERIFY_TOKEN=token-de-verificacion-local
+export META_APP_SECRET=secreto-de-la-app-local
+export META_APP_ID=1000000000000001
+export META_CONFIG_ID=2000000000000002
+export TOKEN_ENCRYPTION_KEY=Y2xhdmUtbG9jYWwtZGUtbmltYnJhLW5vLXNlY3JldGE=
 
 # 3. Migraciones y api.
 (cd backend && go run ./cmd/migrate)
