@@ -199,3 +199,105 @@ func TestMetaWebhook_StoresSignedBodyAndNotBadlySigned(t *testing.T) {
 		t.Fatalf("guardados = %q, want only the signed body %q", stored, signed)
 	}
 }
+
+// The receptor answers Meta at once and leaves the processing to the
+// workers: each stored notification is announced on the event bus as
+// webhook.meta_recibido, pointing at the stored row. The receptor does not
+// know the business yet, so the event has none.
+func TestMetaWebhook_PublishesStoredNotification(t *testing.T) {
+	srv, db := newTestServerWithDB(t)
+	body := []byte(`{"object":"whatsapp_business_account","entry":[{"id":"publicado"}]}`)
+	if rec := postWebhook(srv, body, signWith(testAppSecret, body)); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %q", rec.Code, rec.Body.String())
+	}
+
+	var storedID int64
+	if err := db.Owner.QueryRow(t.Context(), `SELECT id FROM channels_meta_webhooks`).Scan(&storedID); err != nil {
+		t.Fatalf("leer el webhook guardado: %v", err)
+	}
+	rows, err := db.Owner.Query(t.Context(), `
+		SELECT type, organization_id IS NULL, (payload->>'webhook_id')::bigint FROM outbox_events`)
+	if err != nil {
+		t.Fatalf("leer el outbox: %v", err)
+	}
+	type published struct {
+		Type      string
+		NoOrg     bool
+		WebhookID int64
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[published])
+	if err != nil {
+		t.Fatalf("leer el outbox: %v", err)
+	}
+	want := []published{{Type: "webhook.meta_recibido", NoOrg: true, WebhookID: storedID}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("eventos = %+v, want %+v", got, want)
+	}
+}
+
+// Meta sends a notification again when it did not get its 200 in time, with
+// the very same body. The second copy is answered 200, so Meta stops, but
+// it is neither stored nor announced again.
+func TestMetaWebhook_SameNotificationTwiceIsKeptOnce(t *testing.T) {
+	srv, db := newTestServerWithDB(t)
+	body := []byte(`{"object":"whatsapp_business_account","entry":[{"id":"repetido"}]}`)
+	for i := range 2 {
+		if rec := postWebhook(srv, body, signWith(testAppSecret, body)); rec.Code != http.StatusOK {
+			t.Fatalf("envío %d: status = %d, want 200; body %q", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	var stored, announced int
+	if err := db.Owner.QueryRow(t.Context(), `
+		SELECT (SELECT count(*) FROM channels_meta_webhooks),
+		       (SELECT count(*) FROM outbox_events WHERE type = 'webhook.meta_recibido')`).Scan(&stored, &announced); err != nil {
+		t.Fatalf("contar: %v", err)
+	}
+	if stored != 1 || announced != 1 {
+		t.Fatalf("guardados = %d, anunciados = %d; want 1 and 1", stored, announced)
+	}
+}
+
+// The receptor refuses to start without the verify token or the app secret,
+// before it opens the database or listens.
+func TestRun_FailsWithoutMetaWebhookVariables(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://app_login@127.0.0.1:1/wacrm?connect_timeout=1")
+	t.Setenv("PUBLIC_ORIGIN", "http://localhost:8088")
+	t.Setenv("RECEPTOR_ADDR", "127.0.0.1:0")
+	t.Setenv("META_WEBHOOK_VERIFY_TOKEN", "")
+	t.Setenv("META_APP_SECRET", "")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil {
+		t.Fatal("run() = nil without the Meta variables")
+	}
+	for _, name := range []string{"META_WEBHOOK_VERIFY_TOKEN", "META_APP_SECRET"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+}
+
+// notificationOfSize returns a JSON notification of exactly n bytes.
+func notificationOfSize(t *testing.T, n int) []byte {
+	t.Helper()
+	head, tail := `{"object":"whatsapp_business_account","entry":[],"relleno":"`, `"}`
+	pad := n - len(head) - len(tail)
+	if pad < 0 {
+		t.Fatalf("no cabe una notificación en %d bytes", n)
+	}
+	return []byte(head + strings.Repeat("x", pad) + tail)
+}
+
+// Meta sends notifications of up to 3 MB (history sync, for one); bigger
+// bodies are refused before they are read whole.
+func TestMetaWebhook_Accepts3MBAndRejectsBigger(t *testing.T) {
+	srv := newTestServer(t)
+	const limit = 3 << 20
+	fits := notificationOfSize(t, limit)
+	if rec := postWebhook(srv, fits, signWith(testAppSecret, fits)); rec.Code != http.StatusOK {
+		t.Fatalf("3 MiB: status = %d, want 200; body %q", rec.Code, rec.Body.String())
+	}
+	tooBig := notificationOfSize(t, limit+1)
+	if rec := postWebhook(srv, tooBig, signWith(testAppSecret, tooBig)); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("3 MiB + 1: status = %d, want 413", rec.Code)
+	}
+}

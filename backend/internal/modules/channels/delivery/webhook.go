@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,10 @@ import (
 	"github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/application"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
 )
+
+// MaxWebhookBytes is the largest notification body accepted: Meta sends
+// up to 3 MB.
+const MaxWebhookBytes = 3 << 20
 
 // RegisterWebhooks registers the Meta webhook routes on the receptor's
 // server; s keeps the notifications. verifyToken is the token set in the
@@ -34,7 +39,11 @@ func RegisterWebhooks(srv *httpserver.Server, logger *slog.Logger, s *applicatio
 		_, _ = io.WriteString(w, q.Get("hub.challenge")) //nolint:gosec // G705: plain text with nosniff, see above.
 	}))
 	srv.Handle("POST /webhooks/meta", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxWebhookBytes))
+		if _, tooBig := errors.AsType[*http.MaxBytesError](err); tooBig {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
 		if err != nil || !validSignature(r.Header.Get("X-Hub-Signature-256"), body, appSecret) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return

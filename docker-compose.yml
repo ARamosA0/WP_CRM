@@ -25,6 +25,9 @@ x-app-env: &app-env
   COOKIE_SECURE: "false"
   SMTP_ADDR: mailpit:1025
   MAIL_FROM: no-responder@localhost
+  # Valores locales: en local ningún webhook viene de Meta.
+  META_WEBHOOK_VERIFY_TOKEN: token-de-verificacion-local
+  META_APP_SECRET: secreto-de-la-app-local
 
 services:
   db:

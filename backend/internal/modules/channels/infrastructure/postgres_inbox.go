@@ -4,7 +4,10 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/domain"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
@@ -23,9 +26,17 @@ func NewPostgresInbox(m *database.TxManager) *PostgresInbox {
 }
 
 // Save implements domain.WebhookInbox.
-func (i *PostgresInbox) Save(ctx context.Context, body []byte) error {
-	if _, err := i.m.Q(ctx).Exec(ctx, `INSERT INTO channels_meta_webhooks (body) VALUES ($1)`, body); err != nil {
-		return fmt.Errorf("guardar el webhook de Meta: %w", err)
+func (i *PostgresInbox) Save(ctx context.Context, body []byte) (int64, bool, error) {
+	var id int64
+	err := i.m.Q(ctx).QueryRow(ctx, `
+		INSERT INTO channels_meta_webhooks (body) VALUES ($1)
+		ON CONFLICT (body_sha256) DO NOTHING
+		RETURNING id`, body).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
 	}
-	return nil
+	if err != nil {
+		return 0, false, fmt.Errorf("guardar el webhook de Meta: %w", err)
+	}
+	return id, true, nil
 }

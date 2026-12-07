@@ -21,6 +21,7 @@ import (
 	channelsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/infrastructure"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/config"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/eventbus"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
 )
 
@@ -44,7 +45,7 @@ func main() {
 // webhooks, which are kept in the database of pool.
 func newServer(logger *slog.Logger, cfg config.Config, pool *pgxpool.Pool) *httpserver.Server {
 	m := database.NewTxManager(pool)
-	channels := channelsapplication.NewService(channelsinfra.NewPostgresInbox(m))
+	channels := channelsapplication.NewService(channelsinfra.NewPostgresInbox(m), m, eventbus.NewPublisher(m))
 	srv := httpserver.New(logger)
 	channelsdelivery.RegisterWebhooks(srv, logger, channels, cfg.MetaWebhookVerifyToken, cfg.MetaAppSecret)
 	return srv
@@ -53,6 +54,9 @@ func newServer(logger *slog.Logger, cfg config.Config, pool *pgxpool.Pool) *http
 func run(logger *slog.Logger) error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
+		return err
+	}
+	if err := cfg.RequireMetaWebhooks(); err != nil {
 		return err
 	}
 

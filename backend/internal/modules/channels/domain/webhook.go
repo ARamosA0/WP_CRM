@@ -6,6 +6,8 @@ import "context"
 
 // WebhookInbox keeps the notifications Meta signed, exactly as they came.
 type WebhookInbox interface {
-	// Save stores body, the raw body of one notification.
-	Save(ctx context.Context, body []byte) error
+	// Save stores body, the raw body of one notification, and returns the
+	// id of the stored row. If the same body was already stored it stores
+	// nothing and returns isNew false.
+	Save(ctx context.Context, body []byte) (id int64, isNew bool, err error)
 }

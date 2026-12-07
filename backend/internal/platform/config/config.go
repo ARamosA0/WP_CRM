@@ -75,6 +75,9 @@ func Load(getenv func(string) string) (Config, error) {
 		PublicOrigin:          getenv("PUBLIC_ORIGIN"),
 		SMTPAddr:              get("SMTP_ADDR", "localhost:1025"),
 		MailFrom:              get("MAIL_FROM", "no-responder@localhost"),
+
+		MetaWebhookVerifyToken: getenv("META_WEBHOOK_VERIFY_TOKEN"),
+		MetaAppSecret:          getenv("META_APP_SECRET"),
 	}
 
 	var errs []error
@@ -115,6 +118,23 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("configuración inválida: %w", errors.Join(errs...))
 	}
 	return cfg, nil
+}
+
+// RequireMetaWebhooks reports, naming each one, the variables the Meta
+// webhooks need that are missing. Load leaves them optional because only
+// the processes that talk to Meta need them.
+func (c Config) RequireMetaWebhooks() error {
+	var errs []error
+	if c.MetaWebhookVerifyToken == "" {
+		errs = append(errs, missing("META_WEBHOOK_VERIFY_TOKEN"))
+	}
+	if c.MetaAppSecret == "" {
+		errs = append(errs, missing("META_APP_SECRET"))
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("configuración inválida: %w", errors.Join(errs...))
+	}
+	return nil
 }
 
 func missing(name string) error {
