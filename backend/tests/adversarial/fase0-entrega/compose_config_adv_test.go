@@ -58,7 +58,7 @@ func TestAdv_ComposeConfig_ProfilesPortsAndRoles(t *testing.T) {
 		t.Errorf("servicios sin perfil = %v, want %v: `docker compose up` de desarrollo levantaría procesos", got, want)
 	}
 	full := composeServices(t, "--profile", "full")
-	if want := []string{"api", "app", "db", "mailpit", "migrate", "receptor", "workers"}; !slices.Equal(full, want) {
+	if want := []string{"api", "app", "db", "landing", "mailpit", "migrate", "receptor", "workers"}; !slices.Equal(full, want) {
 		t.Errorf("servicios del perfil full = %v, want %v", full, want)
 	}
 

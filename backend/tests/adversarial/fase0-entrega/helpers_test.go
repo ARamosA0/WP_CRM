@@ -52,9 +52,9 @@ const (
 )
 
 var (
-	fullServices = []string{"migrate", "api", "receptor", "workers", "app"}
+	fullServices = []string{"migrate", "api", "receptor", "workers", "app", "landing"}
 	baseServices = []string{"db", "mailpit"}
-	stackPorts   = []int{5432, 1025, 8025, 8080, 8081, 8082, 8088}
+	stackPorts   = []int{5432, 1025, 8025, 8080, 8081, 8082, 8088, 8089}
 )
 
 // paths of the repository, from this package's directory.
