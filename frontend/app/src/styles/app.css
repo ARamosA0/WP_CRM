@@ -9,6 +9,17 @@
     color: var(--color-tinta);
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
+    /* Below 1024 px the navigation is a fixed bottom bar (AppShell, 4rem
+       plus the safe area): an element that gets focus scrolls into view
+       above it, never under it (WCAG 2.4.11). The 3 px focus ring and its
+       2 px offset fit in the extra 0.5rem. */
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-bottom: 0;
+    }
   }
 
   body {
