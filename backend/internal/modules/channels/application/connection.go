@@ -56,7 +56,7 @@ func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in
 	if p.Role != "owner" {
 		return domain.Number{}, apperr.Forbidden("channels.owner_only", "Solo el dueño del negocio puede conectar WhatsApp.")
 	}
-	if strings.TrimSpace(in.Code) == "" || strings.TrimSpace(in.WABAID) == "" || strings.TrimSpace(in.PhoneNumberID) == "" {
+	if strings.TrimSpace(in.Code) == "" || strings.TrimSpace(in.WABAID) == "" {
 		return domain.Number{}, apperr.Invalid("channels.invalid_signup", "Faltan datos de la conexión con WhatsApp. Intenta de nuevo.")
 	}
 	if _, ok, err := s.Status(ctx, p); err != nil {
@@ -68,6 +68,11 @@ func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in
 	token, err := s.d.Graph.ExchangeCode(ctx, in.Code)
 	if err != nil {
 		return domain.Number{}, metaError(err)
+	}
+	if strings.TrimSpace(in.PhoneNumberID) == "" {
+		if in.PhoneNumberID, err = s.d.Graph.FirstPhoneNumber(ctx, in.WABAID, token); err != nil {
+			return domain.Number{}, metaError(err)
+		}
 	}
 	display, name, err := s.d.Graph.PhoneNumber(ctx, in.PhoneNumberID, token)
 	if err != nil {

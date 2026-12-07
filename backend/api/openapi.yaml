@@ -706,7 +706,7 @@ components:
     WhatsAppConnectRequest:
       type: object
       additionalProperties: false
-      required: [code, waba_id, phone_number_id]
+      required: [code, waba_id]
       properties:
         code:
           type: string
@@ -716,7 +716,9 @@ components:
           description: Cuenta de WhatsApp Business del evento `WA_EMBEDDED_SIGNUP`.
         phone_number_id:
           type: string
-          description: Número del evento `WA_EMBEDDED_SIGNUP`.
+          description: |
+            Número del evento `WA_EMBEDDED_SIGNUP`. Si el evento no lo trae,
+            la API toma el primer número de la cuenta.
     Conversation:
       type: object
       additionalProperties: false

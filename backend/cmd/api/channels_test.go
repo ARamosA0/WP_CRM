@@ -177,6 +177,24 @@ func TestChannels_ABusinessWithANumberCannotConnectAnother(t *testing.T) {
 	}
 }
 
+// Embedded Signup usually reports the phone_number_id, but not always: the
+// API then finds the number of the WhatsApp Business Account.
+func TestChannels_ConnectWithoutPhoneNumberIDFindsItInTheAccount(t *testing.T) {
+	e, fake := newChEnv(t)
+	raw, _ := e.signup(t, "ana@mail.com")
+	fake.AddSignup("codigo-lupita", chLupita)
+
+	body := wtJSON(t, map[string]string{"code": "codigo-lupita", "waba_id": chLupita.WABAID})
+	got := chDecodeConnection(t, e.do(http.MethodPost, "/api/channels/whatsapp/connect", body, wtWithCookie(raw)), "POST connect sin phone_number_id")
+	want := chConnection{Connected: true, DisplayPhoneNumber: "+51 987 654 321", VerifiedName: "Zapatería Lupita"}
+	if got != want {
+		t.Fatalf("connect = %+v, want %+v", got, want)
+	}
+	if n := e.count(t, `select count(*) from channels_whatsapp_numbers where phone_number_id = $1`, chLupita.PhoneNumberID); n != 1 {
+		t.Fatalf("números con phone_number_id %q = %d, want 1", chLupita.PhoneNumberID, n)
+	}
+}
+
 // The API refuses to start without the Meta app or the token key, before
 // it opens the database or listens.
 func TestRun_FailsWithoutMetaConnectVariables(t *testing.T) {

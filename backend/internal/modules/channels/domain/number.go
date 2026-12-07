@@ -47,6 +47,9 @@ type Graph interface {
 	// PhoneNumber returns how the number phoneNumberID shows and the
 	// business name Meta verified.
 	PhoneNumber(ctx context.Context, phoneNumberID, token string) (display, verifiedName string, err error)
+	// FirstPhoneNumber returns the id of the first number of the WhatsApp
+	// Business Account wabaID, for when Embedded Signup did not report it.
+	FirstPhoneNumber(ctx context.Context, wabaID, token string) (phoneNumberID string, err error)
 	// SubscribeApp subscribes the app to the webhooks of the WhatsApp
 	// Business Account wabaID.
 	SubscribeApp(ctx context.Context, wabaID, token string) error

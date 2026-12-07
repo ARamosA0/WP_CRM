@@ -78,6 +78,23 @@ func (g *MetaGraph) PhoneNumber(ctx context.Context, phoneNumberID, token string
 	return out.DisplayPhoneNumber, out.VerifiedName, nil
 }
 
+// FirstPhoneNumber implements domain.Graph. An account without numbers is
+// domain.ErrMetaRejected.
+func (g *MetaGraph) FirstPhoneNumber(ctx context.Context, wabaID, token string) (string, error) {
+	var out struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := g.call(ctx, "listar los números", http.MethodGet, "/"+url.PathEscape(wabaID)+"/phone_numbers", token, &out); err != nil {
+		return "", err
+	}
+	if len(out.Data) == 0 || out.Data[0].ID == "" {
+		return "", fmt.Errorf("graph de Meta: la cuenta no tiene números: %w", domain.ErrMetaRejected)
+	}
+	return out.Data[0].ID, nil
+}
+
 // SubscribeApp implements domain.Graph.
 func (g *MetaGraph) SubscribeApp(ctx context.Context, wabaID, token string) error {
 	var out struct {

@@ -74,6 +74,7 @@ func (f *Fake) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{version}/oauth/access_token", f.exchangeCode)
 	mux.HandleFunc("POST /{version}/{waba}/subscribed_apps", f.subscribeApp)
+	mux.HandleFunc("GET /{version}/{waba}/phone_numbers", f.phoneNumbers)
 	mux.HandleFunc("GET /{version}/{id}", f.phoneNumber)
 	return mux
 }
@@ -112,6 +113,19 @@ func (f *Fake) subscribeApp(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (f *Fake) phoneNumbers(w http.ResponseWriter, r *http.Request) {
+	n, ok := f.reach(r)
+	if !ok || n.WABAID != r.PathValue("waba") {
+		oauthError(w, "Unsupported get request.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": []any{map[string]any{
+		"id":                   n.PhoneNumberID,
+		"display_phone_number": n.DisplayPhoneNumber,
+		"verified_name":        n.VerifiedName,
+	}}})
 }
 
 func (f *Fake) phoneNumber(w http.ResponseWriter, r *http.Request) {
