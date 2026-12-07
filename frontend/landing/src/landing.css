@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+/* The same tokens as the app (docs/design/identidad-visual.md). */
+@import '../../app/src/styles/theme.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource/bungee';
+
+@source not '../dist';
+@source not '../dist-ssr';
+
+@layer base {
+  html {
+    background: var(--color-papel);
+    color: var(--color-tinta);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-anil);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

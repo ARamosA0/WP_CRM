@@ -38,9 +38,9 @@ test-unit:
 test-integration:
 	cd backend && go test -count=1 ./...
 
-# Frontend: instalación limpia desde el lockfile, lint, tipos y pruebas.
+# Frontend (app y landing): instalación limpia desde el lockfile, lint, tipos y pruebas.
 test-frontend:
-	cd frontend && npm ci && npm run lint -w app && npm run typecheck -w app && npm test -w app -- --run
+	cd frontend && npm ci && npm run lint -w app -w landing && npm run typecheck -w app -w landing && npm test -w app -w landing -- --run
 
 # Extremo a extremo en celular, tablet y PC (requiere Docker y los puertos
 # 8080 y 4173 libres). Ver scripts/e2e.sh.
