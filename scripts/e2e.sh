@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prueba extremo a extremo (Tarea 19): levanta db y mailpit con docker
-# compose, aplica las migraciones, arranca la api (:8080) y la app con
-# `vite preview` (:4173, con proxy de /api a la api) y corre Playwright en
-# celular, tablet y PC. Al terminar apaga lo que levantó, también si falla.
+# compose, aplica las migraciones, arranca la api (:8080), la app con
+# `vite preview` (:4173, con proxy de /api a la api) y la landing estática
+# (:4174), y corre Playwright en celular, tablet y PC. Al terminar apaga lo
+# que levantó, también si falla.
 #
 #   scripts/e2e.sh                 # todas las pruebas
 #   scripts/e2e.sh --project=pc    # los argumentos van a `playwright test`
@@ -16,6 +17,7 @@ cd "$root"
 
 api_port=8080
 app_port=4173
+landing_port=4174
 work="$(mktemp -d)"
 started=()
 pids=()
@@ -62,7 +64,7 @@ wait_for() {
   fail "$name no respondió en $url"
 }
 
-for port in "$api_port" "$app_port"; do
+for port in "$api_port" "$app_port" "$landing_port"; do
   port_busy "$port" && fail "el puerto $port está ocupado; detén lo que lo usa y vuelve a intentar"
 done
 
@@ -98,10 +100,16 @@ fi
 (cd frontend/app && exec npx vite preview --port "$app_port" --strictPort) >"$work/preview.log" 2>&1 &
 pids+=($!)
 
+# 5. Landing: HTML estático; "Crear cuenta gratis" lleva a la app de :4173.
+(cd frontend && LANDING_APP_URL="http://localhost:$app_port" npm run build -w landing >/dev/null)
+(cd frontend/landing && exec npx vite preview --port "$landing_port" --strictPort) >"$work/landing.log" 2>&1 &
+pids+=($!)
+
 wait_for "http://localhost:$api_port/healthz" "la api"
 wait_for "http://localhost:$app_port/" "la app"
+wait_for "http://localhost:$landing_port/" "la landing"
 
-# 5. Playwright (el navegador se descarga una sola vez).
+# 6. Playwright (el navegador se descarga una sola vez).
 cd frontend/app
 npx playwright install chromium >/dev/null
-E2E_BASE_URL="http://localhost:$app_port" npx playwright test "$@"
+E2E_BASE_URL="http://localhost:$app_port" E2E_LANDING_URL="http://localhost:$landing_port" npx playwright test "$@"
