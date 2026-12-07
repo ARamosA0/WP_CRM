@@ -46,12 +46,14 @@ func startService(t *testing.T, svc, base string) {
 }
 
 // Tarea 23, ataque mínimo: "Contenedor workers recibe SIGTERM con entregas
-// en curso". cmd/workers todavía no suscribe manejadores, así que se
-// verifica lo que sí aplica: se detiene dentro del plazo de Docker (10 s;
-// cmd/workers: "shutdownTimeout stays below Docker's default 10s stop grace
-// period") con código 0, y no pierde eventos del outbox: un evento sin
-// repartir sigue sin repartir y una entrega en curso de otro proceso
-// (otro manejador, plazo vigente) queda intacta.
+// en curso". Desde la historia 2 de la Fase 1 workers suscribe manejadores
+// (workers.Subscribe), así que el evento es de un tipo que sí maneja
+// (mensaje.recibido) y ya está repartido: su entrega la tiene en curso otro
+// proceso, con el plazo vigente. Se verifica que workers se detiene dentro
+// del plazo de Docker (10 s; cmd/workers: "shutdownTimeout stays below
+// Docker's default 10s stop grace period") con código 0 y no pierde nada:
+// el evento sigue en el outbox y la entrega en curso de otro proceso queda
+// intacta, también después de reiniciarlo.
 func TestAdvCompose_Workers_SIGTERM_StopsInTimeWithExitZeroAndKeepsOutbox(t *testing.T) {
 	needStack(t)
 	ctx := context.Background()
@@ -60,15 +62,15 @@ func TestAdvCompose_Workers_SIGTERM_StopsInTimeWithExitZeroAndKeepsOutbox(t *tes
 	evID := uuid.New()
 	var seq int64
 	err := conn.QueryRow(ctx, `
-		insert into outbox_events (id, type, partition_key, occurred_at, payload)
-		values ($1, 'adversarial.entrega_sigterm', 'conv-1', now(), '{"n":1}') returning seq`, evID).Scan(&seq)
+		insert into outbox_events (id, type, partition_key, occurred_at, payload, fanned_out_at)
+		values ($1, 'mensaje.recibido', 'conv-1', now(), '{"n":1}', now()) returning seq`, evID).Scan(&seq)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var delID int64
 	err = conn.QueryRow(ctx, `
 		insert into event_deliveries (event_seq, handler, partition_key, status, attempts, next_attempt_at, locked_until)
-		values ($1, 'adversarial.en_curso', 'conv-1', 'processing', 1, now(), now() + interval '5 minutes') returning id`, seq).Scan(&delID)
+		values ($1, 'conversations.guardar_mensaje', 'conv-1', 'processing', 1, now(), now() + interval '5 minutes') returning id`, seq).Scan(&delID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,10 +79,6 @@ func TestAdvCompose_Workers_SIGTERM_StopsInTimeWithExitZeroAndKeepsOutbox(t *tes
 		_, _ = c.Exec(context.Background(), `delete from event_deliveries where event_seq = $1`, seq)
 		_, _ = c.Exec(context.Background(), `delete from outbox_events where seq = $1`, seq)
 	})
-	var pendingBefore int
-	if err := conn.QueryRow(ctx, `select count(*) from outbox_events where fanned_out_at is null`).Scan(&pendingBefore); err != nil {
-		t.Fatal(err)
-	}
 
 	// Several dispatcher polls (500 ms) happen before the signal.
 	time.Sleep(2 * time.Second)
@@ -100,35 +98,28 @@ func TestAdvCompose_Workers_SIGTERM_StopsInTimeWithExitZeroAndKeepsOutbox(t *tes
 	}
 
 	conn = ownerConn(t) // fresh connection, independent of the workers
-	var fanned *time.Time
-	if err := conn.QueryRow(ctx, `select fanned_out_at from outbox_events where seq = $1`, seq).Scan(&fanned); err != nil {
-		t.Fatalf("el evento %s ya no está en el outbox: %v", evID, err)
+	checkInFlight := func(when string) {
+		t.Helper()
+		var n int
+		if err := conn.QueryRow(ctx, `select count(*) from outbox_events where seq = $1`, seq).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s: el evento %s ya no está en el outbox (n=%d, err=%v)", when, evID, n, err)
+		}
+		var status string
+		var attempts int
+		if err := conn.QueryRow(ctx, `select status, attempts from event_deliveries where id = $1`, delID).Scan(&status, &attempts); err != nil {
+			t.Fatalf("%s: la entrega en curso %d desapareció: %v", when, delID, err)
+		}
+		if status != "processing" || attempts != 1 {
+			t.Errorf("%s: la entrega en curso de otro proceso cambió a status=%s attempts=%d", when, status, attempts)
+		}
 	}
-	if fanned != nil {
-		t.Errorf("workers (sin manejadores) marcó el evento %s como repartido: nadie lo recibirá", evID)
-	}
-	var status string
-	var attempts int
-	if err := conn.QueryRow(ctx, `select status, attempts from event_deliveries where id = $1`, delID).Scan(&status, &attempts); err != nil {
-		t.Fatalf("la entrega en curso %d desapareció: %v", delID, err)
-	}
-	if status != "processing" || attempts != 1 {
-		t.Errorf("la entrega en curso de otro proceso cambió a status=%s attempts=%d", status, attempts)
-	}
-	var pendingAfter int
-	if err := conn.QueryRow(ctx, `select count(*) from outbox_events where fanned_out_at is null`).Scan(&pendingAfter); err != nil {
-		t.Fatal(err)
-	}
-	if pendingAfter < pendingBefore {
-		t.Errorf("eventos sin repartir: %d antes del SIGTERM, %d después", pendingBefore, pendingAfter)
-	}
+	checkInFlight("tras el SIGTERM")
 
-	// Back up: the event is still there for whoever subscribes later.
+	// Back up: the delivery still belongs to the other process until its
+	// lease ends.
 	startService(t, "workers", workersURL)
 	time.Sleep(time.Second)
-	if err := conn.QueryRow(ctx, `select fanned_out_at from outbox_events where seq = $1`, seq).Scan(&fanned); err != nil || fanned != nil {
-		t.Errorf("tras reiniciar workers el evento quedó fanned_out_at=%v err=%v", fanned, err)
-	}
+	checkInFlight("tras reiniciar workers")
 }
 
 // cmd/api y cmd/receptor: "shutdownTimeout stays below Docker's default 10s

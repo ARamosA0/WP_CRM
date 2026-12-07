@@ -1,7 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -12,6 +16,13 @@ import (
 	authapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/auth/application"
 	authdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/auth/delivery"
 	authinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/auth/infrastructure"
+	channelsapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/application"
+	channelsdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/delivery"
+	channelsdomain "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/domain"
+	channelsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/infrastructure"
+	convapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/application"
+	convdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/delivery"
+	convinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/infrastructure"
 	orgsapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/application"
 	orgsdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/delivery"
 	orgsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/infrastructure"
@@ -22,6 +33,7 @@ import (
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/eventbus"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
+	"github.com/ARamosA0/WP_CRM/backend/internal/platform/secrets"
 	"github.com/ARamosA0/WP_CRM/backend/internal/shared/notifications"
 )
 
@@ -61,6 +73,20 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, mailer notifications.Maile
 	srv := httpserver.New(logger)
 	authdelivery.Register(srv, auth, authdelivery.CookieConfig{Secure: cfg.CookieSecure, TTL: cfg.SessionTTL})
 	orgsdelivery.Register(srv, orgs, authdelivery.RequireSession(auth))
+	connection := channelsapp.NewConnectionService(channelsapp.ConnectionDeps{
+		Numbers: channelsinfra.NewPostgresNumbers(m),
+		Graph:   channelsinfra.NewMetaGraph(cfg.MetaGraphURL, cfg.MetaGraphVersion, cfg.MetaAppID, cfg.MetaAppSecret),
+		Sealer:  newTokenSealer(cfg.TokenEncryptionKey),
+		Tx:      m,
+		Now:     now,
+	})
+	conversations := convapp.NewService(convinfra.NewPostgresRepository(m), m, now)
+	convdelivery.Register(srv, conversations, authdelivery.RequireSession(auth))
+	channelsdelivery.Register(srv, connection, channelsdelivery.Setup{
+		AppID:        cfg.MetaAppID,
+		ConfigID:     cfg.MetaConfigID,
+		GraphVersion: cmp.Or(cfg.MetaGraphVersion, channelsinfra.DefaultGraphVersion),
+	}, authdelivery.RequireSession(auth))
 	return srv
 }
 
@@ -122,3 +148,25 @@ func (r orgReader) Get(ctx context.Context, id uuid.UUID) (authapp.OrganizationR
 	}
 	return authapp.OrganizationRef{ID: o.ID, Name: o.Name, BusinessType: string(o.BusinessType)}, nil
 }
+
+// newTokenSealer returns the cipher of the Meta access tokens for key, the
+// base64 of TOKEN_ENCRYPTION_KEY. Building the server must not fail (the
+// contract test builds it without one), so a missing or wrong key gives a
+// sealer that fails each time it is used; run refuses to start without a
+// valid key, so in a running API that never happens.
+func newTokenSealer(key string) channelsdomain.TokenSealer {
+	raw, err := base64.StdEncoding.DecodeString(key)
+	if err != nil {
+		return failingSealer{errors.New("TOKEN_ENCRYPTION_KEY no es base64 válido")}
+	}
+	c, err := secrets.NewCipher(raw)
+	if err != nil {
+		return failingSealer{fmt.Errorf("TOKEN_ENCRYPTION_KEY: %w", err)}
+	}
+	return c
+}
+
+// failingSealer is the sealer of an API without a valid key.
+type failingSealer struct{ err error }
+
+func (s failingSealer) Seal([]byte, uuid.UUID) ([]byte, error) { return nil, s.err }

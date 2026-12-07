@@ -31,6 +31,21 @@ export function signIn(profile: Profile = lupita) {
   session = profile
 }
 
+// The WhatsApp connection of the business in the fake. The code of an
+// Embedded Signup that works is SIGNUP_CODE; any other one fails like an
+// expired code.
+export const SIGNUP_CODE = 'codigo-de-meta'
+export const LUPITA_NUMBER = { display_phone_number: '+51 987 654 321', verified_name: 'Zapatería Lupita' }
+export const META_SETUP = { app_id: '1000000000000001', config_id: '2000000000000002', graph_version: 'v26.0' }
+
+type Connection = { connected: boolean; display_phone_number?: string; verified_name?: string }
+let whatsapp: Connection = { connected: false }
+
+// connectWhatsApp makes the business in the fake have its number connected.
+export function connectWhatsApp() {
+  whatsapp = { connected: true, ...LUPITA_NUMBER }
+}
+
 const handlers = [
   http.get('/api/auth/me', () =>
     session ? HttpResponse.json(session) : apiError(401, 'auth.required', 'Ingresa para continuar.'),
@@ -61,6 +76,22 @@ const handlers = [
     const { token } = (await request.json()) as { token: string }
     return token === RESET_TOKEN ? new HttpResponse(null, { status: 204 }) : apiError(400, 'auth.reset_invalid')
   }),
+  http.get('/api/channels/whatsapp/setup', () =>
+    session ? HttpResponse.json(META_SETUP) : apiError(401, 'auth.required'),
+  ),
+  http.get('/api/channels/whatsapp', () => (session ? HttpResponse.json(whatsapp) : apiError(401, 'auth.required'))),
+  http.post('/api/channels/whatsapp/connect', async ({ request }) => {
+    if (!session) return apiError(401, 'auth.required')
+    const { code } = (await request.json()) as { code: string }
+    if (code !== SIGNUP_CODE) {
+      return apiError(400, 'channels.connection_failed', 'No pudimos conectar tu WhatsApp. Intenta de nuevo.')
+    }
+    connectWhatsApp()
+    return HttpResponse.json(whatsapp)
+  }),
+  http.get('/api/conversations', () =>
+    session ? HttpResponse.json({ conversations: [] }) : apiError(401, 'auth.required'),
+  ),
 ]
 
 export const server = setupServer(...handlers)
@@ -98,6 +129,7 @@ export function mockApi() {
   afterEach(() => {
     server.resetHandlers()
     session = null
+    whatsapp = { connected: false }
     sent.length = 0
     expect(unhandled.splice(0), 'peticiones sin handler en el fake de la API').toEqual([])
   })

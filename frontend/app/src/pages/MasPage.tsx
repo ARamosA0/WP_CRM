@@ -1,5 +1,6 @@
 import { useOptionalSession } from '../auth/SessionContext'
 import { EmptyState, Letrero, Section } from '../shell/Letrero'
+import { WhatsAppStatus } from '../whatsapp/WhatsAppStatus'
 
 export function MasPage() {
   const session = useOptionalSession()
@@ -7,6 +8,7 @@ export function MasPage() {
     <>
       <Letrero title="Más" />
       <Section>
+        {session && <WhatsAppStatus />}
         <EmptyState>Aquí vas a encontrar los ajustes de tu negocio y tus reportes.</EmptyState>
         {session && (
           <div className="mt-6">

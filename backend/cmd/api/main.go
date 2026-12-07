@@ -38,6 +38,9 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.RequireMetaConnect(); err != nil {
+		return err
+	}
 	addr := cfg.HTTPAddr
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
