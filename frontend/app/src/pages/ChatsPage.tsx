@@ -17,11 +17,20 @@ export function ChatsPage() {
 }
 
 function ChatsBody() {
-  const connection = useConnection()
+  // Asks again every 15 s, so a failed check (the signal drops for a
+  // moment) or a connection made from another device shows up on its own.
+  const connection = useConnection({ poll: true })
   const connected = connection.data?.connected === true
   const conversations = useConversations(connected)
 
   if (connection.isPending) return null
+  if (!connection.data) {
+    return (
+      <p role="alert" className="text-rojo">
+        No pudimos revisar tu WhatsApp. Revisa tu conexión; lo intentamos de nuevo en unos segundos.
+      </p>
+    )
+  }
   if (!connected) {
     return (
       <>

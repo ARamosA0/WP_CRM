@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { Letrero, Section } from '../shell/Letrero'
-import { contactName, hour, typeLabel, useConversations, useMessages, type Message } from './api'
+import { contactName, hour, isNotFound, typeLabel, useConversations, useMessages, type Message } from './api'
 
 // ConversationPage shows the messages of one conversation, oldest first.
 // It asks again every 5 s while on screen.
@@ -26,15 +26,19 @@ export function ConversationPage() {
             )}
           </div>
         )}
-        {messages.isPending ? (
-          <p className="text-gris">Cargando los mensajes…</p>
-        ) : messages.isError ? (
-          <p role="alert" className="mt-4 text-rojo">
-            {messages.error instanceof ApiError && messages.error.code === 'conversation.not_found'
-              ? messages.error.message
-              : 'No pudimos cargar los mensajes. Revisa tu conexión e inténtalo de nuevo.'}
-          </p>
-        ) : (
+        {/* A failed poll keeps the messages already on screen; the next
+            poll tries again. */}
+        <div role="alert" className="empty:hidden">
+          {messages.isError && (
+            <p className="mt-4 text-rojo">
+              {isNotFound(messages.error) && messages.error instanceof ApiError
+                ? messages.error.message
+                : 'No pudimos actualizar los mensajes. Revisa tu conexión; lo intentamos de nuevo en unos segundos.'}
+            </p>
+          )}
+        </div>
+        {messages.isPending && <p className="text-gris">Cargando los mensajes…</p>}
+        {messages.data && !isNotFound(messages.error) && (
           <ol aria-label="Mensajes" className="grid gap-2">
             {messages.data.map((m) => (
               <Bubble key={m.id} message={m} />

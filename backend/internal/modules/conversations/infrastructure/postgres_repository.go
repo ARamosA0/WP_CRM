@@ -36,7 +36,10 @@ func (r *PostgresRepository) UpsertConversation(ctx context.Context, c domain.Co
 		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7)
 		ON CONFLICT (organization_id, whatsapp_id) DO UPDATE SET
 		  contact_phone   = COALESCE(EXCLUDED.contact_phone, conversations.contact_phone),
-		  contact_name    = COALESCE(NULLIF(EXCLUDED.contact_name, ''), conversations.contact_name),
+		  -- An old message delivered late does not bring back an old name.
+		  contact_name    = CASE WHEN EXCLUDED.last_message_at >= conversations.last_message_at
+		                      THEN COALESCE(NULLIF(EXCLUDED.contact_name, ''), conversations.contact_name)
+		                      ELSE COALESCE(NULLIF(conversations.contact_name, ''), EXCLUDED.contact_name) END,
 		  last_message_at = GREATEST(EXCLUDED.last_message_at, conversations.last_message_at)
 		RETURNING id`,
 		c.ID, c.OrganizationID, c.WhatsAppID, c.ContactPhone, c.ContactName, c.LastMessageAt, c.CreatedAt).Scan(&id)

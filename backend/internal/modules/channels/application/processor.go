@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -32,7 +31,8 @@ func NewProcessor(inbox domain.WebhookInbox, owners domain.NumberOwners, txr tx.
 // publishes messages.EventReceived, for the business that connected the
 // number, for each message it carries, all in one transaction. A message
 // to a number no business connected is dropped, and so is a notification
-// that cannot be read: retrying would not change them.
+// that cannot be read or a message that cannot be announced: retrying
+// would not change them, and one bad message must not lose the others.
 func (p *Processor) ProcessMetaWebhook(ctx context.Context, webhookID int64) error {
 	return p.txr.InTx(ctx, func(ctx context.Context) error {
 		body, err := p.inbox.Load(ctx, webhookID)
@@ -54,9 +54,11 @@ func (p *Processor) ProcessMetaWebhook(ctx context.Context, webhookID int64) err
 					"webhook", webhookID, "phone_number_id", m.PhoneNumberID)
 				continue
 			}
-			ev, err := events.New(messages.EventReceived, org, messages.PartitionKey(m.Contact), m)
+			ev, err := events.New(messages.EventReceived, org, messages.PartitionKey(org, m.Contact), m)
 			if err != nil {
-				return fmt.Errorf("anunciar el mensaje %s: %w", m.WAMID, err)
+				p.logger.Error("mensaje descartado: no se puede anunciar",
+					"webhook", webhookID, "phone_number_id", m.PhoneNumberID, "error", err)
+				continue
 			}
 			if err := p.pub.Publish(ctx, ev); err != nil {
 				return err

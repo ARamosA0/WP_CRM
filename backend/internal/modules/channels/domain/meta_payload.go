@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ARamosA0/WP_CRM/backend/internal/shared/messages"
@@ -71,22 +72,22 @@ func ParseMetaMessages(body []byte, received time.Time) ([]messages.Received, er
 				if m.ID == "" || (m.From == "" && m.FromUserID == "") {
 					continue
 				}
-				c := messages.Contact{WhatsAppID: m.FromUserID, Phone: m.From}
+				c := messages.Contact{WhatsAppID: clean(m.FromUserID), Phone: clean(m.From)}
 				for _, vc := range v.Contacts {
 					if (m.FromUserID != "" && vc.UserID == m.FromUserID) || (m.From != "" && vc.WAID == m.From) {
-						c.ProfileName = vc.Profile.Name
-						c.WhatsAppID = cmp.Or(c.WhatsAppID, vc.UserID)
-						c.Phone = cmp.Or(c.Phone, vc.WAID)
+						c.ProfileName = clean(vc.Profile.Name)
+						c.WhatsAppID = cmp.Or(c.WhatsAppID, clean(vc.UserID))
+						c.Phone = cmp.Or(c.Phone, clean(vc.WAID))
 						break
 					}
 				}
 				c.WhatsAppID = cmp.Or(c.WhatsAppID, c.Phone)
 				out = append(out, messages.Received{
-					WAMID:         m.ID,
+					WAMID:         clean(m.ID),
 					PhoneNumberID: v.Metadata.PhoneNumberID,
 					Contact:       c,
-					Type:          cmp.Or(m.Type, "unsupported"),
-					Text:          textOf(m),
+					Type:          cmp.Or(clean(m.Type), "unsupported"),
+					Text:          clean(textOf(m)),
 					SentAt:        sentAt(m.Timestamp, received),
 				})
 			}
@@ -109,10 +110,20 @@ func textOf(m metaMessage) string {
 	return ""
 }
 
+// clean drops the NUL characters (U+0000) a person may send: JSON allows
+// them, PostgreSQL text does not.
+func clean(s string) string {
+	return strings.ReplaceAll(s, "\x00", "")
+}
+
+// lastSecond is 9999-12-31 23:59:59 UTC: later times cannot be written as
+// JSON (RFC 3339).
+var lastSecond = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC).Unix()
+
 // sentAt reads Meta's timestamp, Unix seconds in a string.
 func sentAt(ts string, received time.Time) time.Time {
 	secs, err := strconv.ParseInt(ts, 10, 64)
-	if err != nil || secs <= 0 {
+	if err != nil || secs <= 0 || secs > lastSecond {
 		return received.UTC()
 	}
 	return time.Unix(secs, 0).UTC()

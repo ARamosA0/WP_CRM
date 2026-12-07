@@ -15,6 +15,10 @@ const SDK_URL = 'https://connect.facebook.net/es_LA/sdk.js'
 // yet, it is waited for this long.
 const SESSION_INFO_WAIT_MS = 5_000
 
+// A stalled network or a blocker may never load the SDK, or load an empty
+// script: after this long the owner is told and can try again.
+export const SDK_LOAD_TIMEOUT_MS = 30_000
+
 type LoginResponse = { authResponse?: { code?: string } | null }
 
 type FacebookSdk = {
@@ -47,19 +51,25 @@ export function loadSdk(setup: MetaSetup): Promise<FacebookSdk> {
   }
   if (w.FB) return Promise.resolve(init(w.FB))
   loading ??= new Promise<FacebookSdk>((resolve, reject) => {
-    w.fbAsyncInit = () => {
-      if (w.FB) resolve(w.FB)
-      else reject(new Error('El SDK de Facebook no cargó.'))
-    }
     const script = document.createElement('script')
+    // A failed load is forgotten, so the next try loads the SDK again.
+    const fail = () => {
+      clearTimeout(timer)
+      script.remove()
+      loading = null
+      reject(new Error('El SDK de Facebook no cargó.'))
+    }
+    const timer = setTimeout(fail, SDK_LOAD_TIMEOUT_MS)
+    w.fbAsyncInit = () => {
+      if (!w.FB) return fail()
+      clearTimeout(timer)
+      resolve(w.FB)
+    }
     script.src = SDK_URL
     script.async = true
     script.defer = true
     script.crossOrigin = 'anonymous'
-    script.onerror = () => {
-      loading = null
-      reject(new Error('El SDK de Facebook no cargó.'))
-    }
+    script.onerror = fail
     document.body.appendChild(script)
   })
   return loading.then(init)

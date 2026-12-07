@@ -20,6 +20,6 @@ func HandleMessageReceived(s *application.Service) events.Handler {
 		if err := json.Unmarshal(ev.Payload, &m); err != nil {
 			return fmt.Errorf("leer el evento %s: %w", ev.ID, err)
 		}
-		return s.RecordContact(ctx, ev.OrganizationID, m.Contact)
+		return s.RecordContact(ctx, ev.OrganizationID, m.Contact, m.SentAt)
 	}
 }

@@ -2,11 +2,18 @@
 // modules: channels publishes them, leads and conversations consume them.
 package messages
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // EventReceived is published by channels, for the business that owns the
 // number, for each message a person wrote to it. Its partition key is
-// PartitionKey(contact), so the messages of one person are handled in order.
+// PartitionKey(org, contact), so the messages of one person to one business
+// are handled in order.
 const EventReceived = "mensaje.recibido"
 
 // Received is the payload of EventReceived.
@@ -38,7 +45,19 @@ type Contact struct {
 	ProfileName string `json:"profile_name,omitempty"`
 }
 
-// PartitionKey is the partition key of the messages of c.
-func PartitionKey(c Contact) string {
-	return "wa:" + c.WhatsAppID
+// maxIDInKey keeps a partition key within events.MaxTextLen (256 bytes):
+// "wa:" + 36 + ":" + 216.
+const maxIDInKey = 216
+
+// PartitionKey is the partition key of the messages of c to the business
+// org. It includes the business, so a delivery that fails for one business
+// never holds back the messages of the same person to another. An id too
+// long to fit (no real one is) is replaced by its SHA-256.
+func PartitionKey(org uuid.UUID, c Contact) string {
+	id := c.WhatsAppID
+	if len(id) > maxIDInKey {
+		sum := sha256.Sum256([]byte(id))
+		id = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	return "wa:" + org.String() + ":" + id
 }

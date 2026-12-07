@@ -25,8 +25,8 @@ func NewService(clients domain.ClientRepository, txr tx.Runner, now func() time.
 	return &Service{clients: clients, txr: txr, now: now}
 }
 
-// RecordContact makes c a client of org, once.
-func (s *Service) RecordContact(ctx context.Context, org uuid.UUID, c messages.Contact) error {
+// RecordContact makes c a client of org, once; at is when c wrote.
+func (s *Service) RecordContact(ctx context.Context, org uuid.UUID, c messages.Contact, at time.Time) error {
 	return s.txr.InOrgTx(ctx, org, func(ctx context.Context) error {
 		return s.clients.Upsert(ctx, domain.Client{
 			ID:             uuid.New(),
@@ -34,6 +34,7 @@ func (s *Service) RecordContact(ctx context.Context, org uuid.UUID, c messages.C
 			WhatsAppID:     c.WhatsAppID,
 			Phone:          c.Phone,
 			ProfileName:    c.ProfileName,
+			LastContactAt:  at.UTC(),
 			CreatedAt:      s.now().UTC(),
 		})
 	})

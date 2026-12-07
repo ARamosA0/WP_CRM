@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 
 // Chats of the business (backend/api/openapi.yaml). While Chats is on
 // screen the app asks again every 5 s, so new messages show up on their
@@ -37,8 +37,14 @@ export function useMessages(id: string) {
     queryKey: ['conversations', id, 'messages'],
     queryFn: () => api<{ messages: Message[] }>(`/api/conversations/${encodeURIComponent(id)}/messages`),
     select: (d) => d.messages,
-    refetchInterval: (q) => (q.state.status === 'error' ? false : POLL_MS),
+    // A failed poll (the signal drops for a moment) is tried again on the
+    // next one; only a conversation that does not exist stops it.
+    refetchInterval: (q) => (isNotFound(q.state.error) ? false : POLL_MS),
   })
+}
+
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'conversation.not_found'
 }
 
 // TYPE_LABELS says what a message that is not text is.

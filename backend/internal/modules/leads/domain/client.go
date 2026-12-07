@@ -18,7 +18,10 @@ type Client struct {
 	// Phone is empty when WhatsApp does not share it.
 	Phone       string
 	ProfileName string
-	CreatedAt   time.Time
+	// LastContactAt is when the person last wrote; the profile name is the
+	// one of that message.
+	LastContactAt time.Time
+	CreatedAt     time.Time
 }
 
 // ClientRepository keeps the clients, inside a transaction scoped to their
@@ -26,6 +29,7 @@ type Client struct {
 type ClientRepository interface {
 	// Upsert adds c, or, when the business already has a client with its
 	// WhatsAppID, updates the phone and profile name WhatsApp now shares
-	// without forgetting the ones it shared before.
+	// without forgetting the ones it shared before. The profile name only
+	// changes with a message newer than the last one seen.
 	Upsert(ctx context.Context, c Client) error
 }
