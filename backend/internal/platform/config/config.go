@@ -45,6 +45,12 @@ type Config struct {
 	SMTPAddr string
 	// MailFrom is the sender address of transactional mail.
 	MailFrom string
+	// MetaWebhookVerifyToken is the verify token set in the App Dashboard of
+	// Meta; the receptor answers Meta's webhook verification with it.
+	MetaWebhookVerifyToken string
+	// MetaAppSecret is the secret of the Meta app; it signs every webhook
+	// notification (X-Hub-Signature-256).
+	MetaAppSecret string
 }
 
 // Load reads the configuration through getenv (os.Getenv in production).
