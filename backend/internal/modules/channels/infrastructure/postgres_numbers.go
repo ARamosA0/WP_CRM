@@ -13,7 +13,23 @@ import (
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/database"
 )
 
-var _ domain.NumberRepository = (*PostgresNumbers)(nil)
+var (
+	_ domain.NumberRepository = (*PostgresNumbers)(nil)
+	_ domain.NumberOwners     = (*PostgresNumbers)(nil)
+)
+
+// OwnerOf implements domain.NumberOwners through channels_number_owner,
+// which RLS does not limit (migration 00009).
+func (r *PostgresNumbers) OwnerOf(ctx context.Context, phoneNumberID string) (uuid.UUID, bool, error) {
+	var org *uuid.UUID
+	if err := r.m.Q(ctx).QueryRow(ctx, `SELECT channels_number_owner($1)`, phoneNumberID).Scan(&org); err != nil {
+		return uuid.Nil, false, fmt.Errorf("buscar el negocio del número: %w", err)
+	}
+	if org == nil {
+		return uuid.Nil, false, nil
+	}
+	return *org, true, nil
+}
 
 // Constraints of channels_whatsapp_numbers (migration 00009).
 const (

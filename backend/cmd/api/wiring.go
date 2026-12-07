@@ -20,6 +20,9 @@ import (
 	channelsdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/delivery"
 	channelsdomain "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/domain"
 	channelsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/infrastructure"
+	convapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/application"
+	convdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/delivery"
+	convinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/conversations/infrastructure"
 	orgsapp "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/application"
 	orgsdelivery "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/delivery"
 	orgsinfra "github.com/ARamosA0/WP_CRM/backend/internal/modules/organizations/infrastructure"
@@ -77,6 +80,8 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, mailer notifications.Maile
 		Tx:      m,
 		Now:     now,
 	})
+	conversations := convapp.NewService(convinfra.NewPostgresRepository(m), m, now)
+	convdelivery.Register(srv, conversations, authdelivery.RequireSession(auth))
 	channelsdelivery.Register(srv, connection, channelsdelivery.Setup{
 		AppID:        cfg.MetaAppID,
 		ConfigID:     cfg.MetaConfigID,

@@ -53,6 +53,7 @@ func run(logger *slog.Logger) error {
 	d := eventbus.NewDispatcher(pool, eventbus.Options{Logger: logger})
 	r := platformjobs.NewRunner(pool, platformjobs.Options{Logger: logger})
 	// Modules subscribe their handlers and register their jobs here.
+	workers.Subscribe(d, pool, logger)
 	w := workers.New(d, r, logger)
 
 	ln, err := net.Listen("tcp", cfg.WorkersAddr)

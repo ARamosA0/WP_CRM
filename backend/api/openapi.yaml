@@ -21,6 +21,7 @@ tags:
   - name: sesión
   - name: negocio
   - name: whatsapp
+  - name: chats
 
 paths:
   /healthz:
@@ -357,6 +358,72 @@ paths:
         "500":
           $ref: "#/components/responses/Internal"
 
+  /api/conversations:
+    get:
+      operationId: listConversations
+      summary: Lista las conversaciones del negocio, la más reciente primero
+      description: La app la consulta cada 5 segundos mientras Chats está en pantalla.
+      tags: [chats]
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Las conversaciones, cada una con su último mensaje.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Conversation"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/conversations/{id}/messages:
+    get:
+      operationId: listConversationMessages
+      summary: Devuelve los mensajes de una conversación, el más antiguo primero
+      tags: [chats]
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Los mensajes.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/AuthRequired"
+        "404":
+          description: El negocio no tiene esa conversación (`conversation.not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+
 components:
   securitySchemes:
     session:
@@ -650,6 +717,44 @@ components:
         phone_number_id:
           type: string
           description: Número del evento `WA_EMBEDDED_SIGNUP`.
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [id, contact_name, last_message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        contact_name:
+          type: string
+          description: Nombre de perfil de WhatsApp de la persona; puede estar vacío.
+        contact_phone:
+          type: string
+          description: Teléfono de la persona, solo si WhatsApp lo comparte.
+          examples: ["51911222333"]
+        last_message:
+          $ref: "#/components/schemas/Message"
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, direction, type, text, sent_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [in, out]
+          description: "`in`: lo escribió la persona; `out`: el negocio."
+        type:
+          type: string
+          description: Tipo de WhatsApp (`text`, `image`, `audio`, `video`, `document`, `sticker`, `location`…).
+        text:
+          type: string
+          description: El texto, o el pie de una foto, video o documento; vacío en otros tipos.
+        sent_at:
+          type: string
+          format: date-time
     Clock:
       type: string
       description: Hora `HH:MM` de `00:00` a `24:00` (24:00 cierra a medianoche).

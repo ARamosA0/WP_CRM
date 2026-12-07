@@ -16,5 +16,20 @@ CREATE TABLE channels_whatsapp_numbers (
 
 SELECT app_enable_tenant_rls('channels_whatsapp_numbers');
 
+-- A webhook names the number, not the business, and RLS hides every number
+-- until the business is known. This function is the only way through: it
+-- returns the business that connected one number, and nothing else of it,
+-- running as its owner (the superuser that runs the migrations).
+CREATE FUNCTION channels_number_owner(p_phone_number_id text)
+RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT n.organization_id FROM channels_whatsapp_numbers n WHERE n.phone_number_id = p_phone_number_id
+$$;
+
+REVOKE EXECUTE ON FUNCTION channels_number_owner(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION channels_number_owner(text) TO app_user;
+
 -- +goose Down
+DROP FUNCTION channels_number_owner(text);
 DROP TABLE channels_whatsapp_numbers;

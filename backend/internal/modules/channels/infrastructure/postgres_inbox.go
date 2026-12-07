@@ -40,3 +40,12 @@ func (i *PostgresInbox) Save(ctx context.Context, body []byte) (int64, bool, err
 	}
 	return id, true, nil
 }
+
+// Load implements domain.WebhookInbox.
+func (i *PostgresInbox) Load(ctx context.Context, id int64) ([]byte, error) {
+	var body []byte
+	if err := i.m.Q(ctx).QueryRow(ctx, `SELECT body FROM channels_meta_webhooks WHERE id = $1`, id).Scan(&body); err != nil {
+		return nil, fmt.Errorf("leer el webhook de Meta %d: %w", id, err)
+	}
+	return body, nil
+}
