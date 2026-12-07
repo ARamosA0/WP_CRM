@@ -2,7 +2,8 @@
   "name": "wacrm-frontend",
   "private": true,
   "workspaces": [
-    "app"
+    "app",
+    "landing"
   ],
   "engines": {
     "node": ">=26"

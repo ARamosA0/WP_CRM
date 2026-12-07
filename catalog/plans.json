@@ -1,0 +1,44 @@
+{
+  "currency": "PEN",
+  "plans": [
+    {
+      "code": "gratis",
+      "name": "Gratis",
+      "monthly_price": 0,
+      "included_users": 1,
+      "extra_user_price": 10,
+      "adds": [
+        "WhatsApp con un número",
+        "Chats",
+        "Clientes",
+        "Hoy",
+        "Automatizaciones ya hechas",
+        "Reportes básicos"
+      ]
+    },
+    {
+      "code": "plan-30",
+      "name": "Plan 30",
+      "monthly_price": 30,
+      "included_users": 2,
+      "extra_user_price": 5,
+      "adds": ["Reportes completos", "Almacenamiento de archivos"]
+    },
+    {
+      "code": "plan-60",
+      "name": "Plan 60",
+      "monthly_price": 60,
+      "included_users": 4,
+      "extra_user_price": 5,
+      "adds": ["Instagram", "Messenger", "Enlaces de origen"]
+    },
+    {
+      "code": "plan-90",
+      "name": "Plan 90",
+      "monthly_price": 90,
+      "included_users": 6,
+      "extra_user_price": 5,
+      "adds": ["IA", "Editor visual de automatizaciones"]
+    }
+  ]
+}

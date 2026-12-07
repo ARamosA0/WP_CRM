@@ -1,0 +1,12 @@
+# El contexto de la landing es la raíz del repositorio: solo entra lo que
+# su build usa. Las dependencias se instalan con npm ci.
+*
+!catalog/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/app/package.json
+!frontend/app/src/styles/theme.css
+!frontend/landing/
+frontend/landing/node_modules/
+frontend/landing/dist/
+frontend/landing/dist-ssr/
