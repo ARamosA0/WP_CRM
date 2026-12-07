@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Prueba de humo de los contenedores (Tarea 21): construye las imágenes,
 # levanta el perfil `full` de docker compose (db, mailpit, migrate, api,
-# receptor, workers y app) y verifica desde el host:
+# receptor, workers, app y landing) y verifica desde el host:
 #
 #   - migrate termina con código 0.
 #   - :8080, :8081 y :8082 /healthz (api, receptor, workers) → 200 {"status":"ok"}.
 #   - :8088/ y :8088/hoy (nginx y el fallback de la SPA) → 200 con <div id="root">.
 #   - :8088/api/auth/me → 401 auth.required: nginx pasa /api a la api.
+#   - :8089/ y sus páginas legales → 200 sin <script>; una ruta que no
+#     existe → 404 (la landing es HTML estático, no una SPA).
 #
 # Las imágenes son distroless (sin curl ni shell), así que no se usan los
 # healthchecks de compose: se consulta desde el host hasta que respondan.
@@ -23,10 +25,10 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 timeout_s="${SMOKE_TIMEOUT:-90}"
-full_services=(migrate api receptor workers app)
+full_services=(migrate api receptor workers app landing)
 base_services=(db mailpit)
 # Puertos que publica el perfil full: deben estar libres.
-full_ports=(8080 8081 8082 8088)
+full_ports=(8080 8081 8082 8088 8089)
 # Puertos de db y mailpit: solo importan si este script los levanta.
 declare -A base_ports=([db]="5432" [mailpit]="1025 8025")
 
@@ -183,5 +185,17 @@ check "workers /healthz" workers http://localhost:8082/healthz 200 exact '{"stat
 check "app /" app http://localhost:8088/ 200 contains '<div id="root">'
 check "app /hoy (fallback de la SPA)" app http://localhost:8088/hoy 200 contains '<div id="root">'
 check "app /api/auth/me (proxy a la api)" "app api" http://localhost:8088/api/auth/me 401 contains '"auth.required"'
+check "landing /" landing http://localhost:8089/ 200 contains 'Crear cuenta gratis'
+check "landing /privacidad" landing http://localhost:8089/privacidad 200 contains 'Política de privacidad'
+check "landing /terminos" landing http://localhost:8089/terminos 200 contains 'Términos y condiciones'
+check "landing /eliminacion-de-datos" landing http://localhost:8089/eliminacion-de-datos 200 contains 'Eliminación de datos'
+check "landing /no-existe (sin fallback)" landing http://localhost:8089/no-existe 404 contains ''
+for path in / /privacidad /terminos /eliminacion-de-datos; do
+  curl -sS --max-time 5 -o "$work/page" "http://localhost:8089$path" || fail "landing $path no respondió" landing
+  if grep -qi '<script' "$work/page"; then
+    fail "landing $path tiene <script>: la landing no lleva JavaScript" landing
+  fi
+done
+echo "smoke: ok    landing sin JavaScript"
 
 echo "smoke: todo bien"

@@ -111,5 +111,18 @@ services:
       api:
         condition: service_started
 
+  # La landing pública (historia 3 de la Fase 1): HTML estático, no
+  # necesita el backend. "Crear cuenta gratis" lleva a la app de :8088.
+  landing:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: frontend/landing/Dockerfile
+      args:
+        LANDING_APP_URL: http://localhost:8088
+    image: wacrm-landing:local
+    ports:
+      - "127.0.0.1:8089:80"
+
 volumes:
   db-data:
