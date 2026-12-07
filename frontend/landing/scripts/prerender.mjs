@@ -3,8 +3,9 @@
 // src/render.tsx and the CSS of the client build.
 //
 //   LANDING_APP_URL   where the app runs, for "Crear cuenta gratis" (required)
-//   LANDING_PUBLICAR  1 when the build is going to be published: then it
-//                     fails while a page still has missing data ("[RUC]"…)
+//   LANDING_PUBLICAR  set (other than 0, false or no) when the build is going
+//                     to be published: then it fails while a page is still
+//                     provisional or has missing data ("[RUC]"…)
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -16,10 +17,13 @@ const fail = (msg) => {
 const appUrl = process.env.LANDING_APP_URL
 if (!appUrl) fail('falta LANDING_APP_URL (por ejemplo http://localhost:8088)')
 try {
-  if (!/^https?:$/.test(new URL(appUrl).protocol)) throw new Error()
+  const url = new URL(appUrl)
+  if (!/^https?:$/.test(url.protocol)) throw new Error()
+  if (url.search || url.hash) fail(`LANDING_APP_URL no lleva ? ni #: ${appUrl}`)
 } catch {
   fail(`LANDING_APP_URL no es una URL http(s): ${appUrl}`)
 }
+const publish = !['', '0', 'false', 'no'].includes((process.env.LANDING_PUBLICAR ?? '').trim().toLowerCase())
 
 const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'))
 const css = manifest['src/landing.css']?.file
@@ -44,7 +48,7 @@ if (scripts.length) fail(`dist/ tiene JavaScript: ${scripts.join(', ')}`)
 
 if (missing.length) {
   const list = missing.join('\n  ')
-  if (process.env.LANDING_PUBLICAR === '1') fail(`faltan datos, no se puede publicar:\n  ${list}`)
+  if (publish) fail(`faltan datos, no se puede publicar:\n  ${list}`)
   console.warn(`landing: datos pendientes (no publicar así):\n  ${list}`)
 }
 console.log(`landing: ${PAGES.length} páginas en dist/`)

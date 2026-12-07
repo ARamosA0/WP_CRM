@@ -6,12 +6,15 @@
 
 -- +goose Up
 CREATE TABLE billing_plans (
-  code             text PRIMARY KEY,
-  name             text NOT NULL,
+  code             text PRIMARY KEY CHECK (btrim(code) <> ''),
+  name             text NOT NULL CHECK (btrim(name) <> ''),
   monthly_price    integer NOT NULL CHECK (monthly_price >= 0),
   included_users   integer NOT NULL CHECK (included_users >= 1),
   extra_user_price integer NOT NULL CHECK (extra_user_price >= 0),
-  adds             text[] NOT NULL,
+  -- A plain list of texts, at least one and none NULL: one NULL would keep
+  -- the whole catalog from being read.
+  adds             text[] NOT NULL CHECK (
+                     array_ndims(adds) = 1 AND cardinality(adds) >= 1 AND array_position(adds, NULL) IS NULL),
   position         integer NOT NULL UNIQUE
 );
 

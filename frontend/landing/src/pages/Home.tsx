@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { soles, users, type Catalog, type Plan } from '../catalog'
+import { list, soles, users, type Catalog, type Plan } from '../catalog'
 import { Brand, Footer, Plate } from '../Layout'
 import { TAGLINE, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../site'
 
@@ -8,11 +8,12 @@ const primary =
 
 export function Home({ appUrl, catalog }: { appUrl: string; catalog: Catalog }) {
   const signup = `${appUrl}/registro`
+  const free = freePlan(catalog)
   return (
     <>
       <header className="bg-amarillo">
         <div className="mx-auto max-w-6xl px-5 pt-5 pb-8 sm:pt-8 sm:pb-12">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <Brand size="big" />
             <a
               href={`${appUrl}/ingresar`}
@@ -40,7 +41,12 @@ export function Home({ appUrl, catalog }: { appUrl: string; catalog: Catalog }) 
                 Crear cuenta gratis
               </a>
             </p>
-            <p className="mt-2 text-gris">Gratis para ti solo, sin fecha de vencimiento.</p>
+            {free && (
+              <p className="mt-2 text-gris">
+                {free.included_users === 1 ? 'Gratis para ti solo' : `Gratis para ${users(free.included_users)}`}, sin
+                fecha de vencimiento.
+              </p>
+            )}
           </div>
           <TodaySample />
         </section>
@@ -108,10 +114,7 @@ export function Home({ appUrl, catalog }: { appUrl: string; catalog: Catalog }) 
               Sí, la app gratuita WhatsApp Business. Si hoy usas WhatsApp normal, NIMBRA te explica cómo pasarte en
               unos minutos, conservando tu número y tus chats.
             </Question>
-            <Question q="¿Cuánto cuesta?">
-              El plan Gratis no cuesta nada y no vence: es para ti solo. Si necesitas más usuarios o más funciones, hay
-              planes desde {soles(cheapestPaid(catalog) ?? 0)} al mes.
-            </Question>
+            {catalog.plans.length > 0 && <Question q="¿Cuánto cuesta?">{howMuch(catalog)}</Question>}
             <Question q="¿Puedo traer mis chats de antes?">
               Sí. Al conectar tu WhatsApp puedes traer tus chats de los últimos 6 meses, y tus clientes de siempre
               quedan en NIMBRA.
@@ -179,35 +182,64 @@ function Question({ q, children }: { q: string; children: ReactNode }) {
   )
 }
 
-function cheapestPaid(catalog: Catalog): number | undefined {
-  const paid = catalog.plans.filter((p) => p.monthly_price > 0).map((p) => p.monthly_price)
-  return paid.length ? Math.min(...paid) : undefined
+// The copy that depends on the catalog says only what the catalog has:
+// the operator edits it (design §6.1), and a plan may come or go.
+
+function freePlan(catalog: Catalog): Plan | undefined {
+  return catalog.plans.find((p) => p.monthly_price === 0)
+}
+
+function paidPlans(catalog: Catalog): Plan[] {
+  return catalog.plans.filter((p) => p.monthly_price > 0)
+}
+
+function howMuch(catalog: Catalog): string {
+  const free = freePlan(catalog)
+  const paid = paidPlans(catalog)
+  const from = paid.length ? `planes desde ${soles(Math.min(...paid.map((p) => p.monthly_price)))} al mes` : ''
+  if (free && from) {
+    return `El plan ${free.name} no cuesta nada y no vence. Si necesitas más usuarios o más funciones, hay ${from}.`
+  }
+  if (free) return `El plan ${free.name} no cuesta nada y no vence.`
+  return `Hay ${from}.`
+}
+
+// extraUsers is what each user beyond the included ones costs, or '' when
+// the catalog has no plans.
+function extraUsers(catalog: Catalog): string {
+  const free = freePlan(catalog)
+  const paid = paidPlans(catalog)
+  const parts: string[] = []
+  if (free) parts.push(`${soles(free.extra_user_price)} al mes en el plan ${free.name}`)
+  const paidPrices = new Set(paid.map((p) => p.extra_user_price))
+  if (paidPrices.size === 1) parts.push(`${soles(paid[0]!.extra_user_price)} al mes en los planes de pago`)
+  else for (const p of paid) parts.push(`${soles(p.extra_user_price)} en el ${p.name}`)
+  if (!parts.length) return ''
+  let text = `Cada usuario adicional cuesta ${list(parts)}${paidPrices.size > 1 ? ', al mes' : ''}, sin tope.`
+  if (paid.length) {
+    text += free
+      ? ` Los planes de pago se podrán contratar pronto; hoy empiezas con el plan ${free.name}.`
+      : ' Los planes se podrán contratar pronto.'
+  }
+  return text
 }
 
 function Prices({ catalog, signup }: { catalog: Catalog; signup: string }) {
-  const free = catalog.plans.find((p) => p.monthly_price === 0)
-  const paid = catalog.plans.filter((p) => p.monthly_price > 0)
-  const paidExtra = [...new Set(paid.map((p) => p.extra_user_price))]
+  const extra = extraUsers(catalog)
   return (
     <section aria-labelledby="precios" className="mx-auto mt-20 max-w-6xl px-5">
       <Plate id="precios">Precios</Plate>
       <p className="mt-4 max-w-[36rem] text-lg">
         Precios al mes, en soles. Empiezas gratis y cada plan incluye todo lo del anterior.
       </p>
-      <ol aria-label="Planes" className="mt-6 grid overflow-hidden rounded-hoja bg-blanco sm:grid-cols-2 lg:grid-cols-4">
+      {/* A plan takes at least 17rem, so the columns follow the text size:
+          4 on a PC, 2 on a tablet, 1 on a phone, fewer with bigger text. */}
+      <ol aria-label="Planes" className="mt-6 flex flex-wrap gap-px overflow-hidden rounded-hoja bg-borde/40">
         {catalog.plans.map((plan, i) => (
-          <PlanItem key={plan.code} plan={plan} previous={catalog.plans[i - 1]} />
+          <PlanItem key={`${i}:${plan.code}`} plan={plan} previous={catalog.plans[i - 1]} />
         ))}
       </ol>
-      <p className="mt-4 max-w-[44rem]">
-        Cada usuario adicional cuesta
-        {free && ` ${soles(free.extra_user_price)} al mes en el plan ${free.name}`}
-        {free && paidExtra.length > 0 && ' y'}
-        {paidExtra.length === 1 && ` ${soles(paidExtra[0]!)} al mes en los planes de pago`}
-        {paidExtra.length > 1 &&
-          ` ${paid.map((p) => `${soles(p.extra_user_price)} en el ${p.name}`).join(', ')}, al mes`}
-        , sin tope. Los planes de pago se podrán contratar pronto; hoy empiezas con el plan Gratis.
-      </p>
+      {extra && <p className="mt-4 max-w-[44rem]">{extra}</p>}
       <p className="mt-6">
         <a href={signup} className={primary}>
           Crear cuenta gratis
@@ -219,7 +251,7 @@ function Prices({ catalog, signup }: { catalog: Catalog; signup: string }) {
 
 function PlanItem({ plan, previous }: { plan: Plan; previous?: Plan }) {
   return (
-    <li className="border-borde/40 px-5 py-6 sm:px-6 [&:not(:first-child)]:border-t sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(2n)]:border-l lg:[&:not(:first-child)]:border-t-0 lg:[&:not(:first-child)]:border-l">
+    <li className="min-w-0 flex-[1_1_17rem] bg-blanco px-5 py-6 sm:px-6">
       <h3 className="text-xl font-bold">{plan.name}</h3>
       <p className="mt-2">
         <span className="text-[2.5rem] leading-none font-bold text-anil">{soles(plan.monthly_price)}</span>{' '}
@@ -229,17 +261,21 @@ function PlanItem({ plan, previous }: { plan: Plan; previous?: Plan }) {
         {users(plan.included_users)}
         <span className="font-normal text-gris">, contándote a ti</span>
       </p>
-      <p className="mt-4 text-gris">{previous ? `Todo lo de ${previous.name}, más:` : 'Incluye:'}</p>
-      <ul className="mt-1 grid gap-1">
-        {plan.adds.map((a) => (
-          <li key={a} className="flex gap-2">
+      {plan.adds.length > 0 && (
+        <>
+          <p className="mt-4 text-gris">{previous ? `Todo lo de ${previous.name}, más:` : 'Incluye:'}</p>
+          <ul className="mt-1 grid gap-1">
+            {plan.adds.map((a, i) => (
+              <li key={i} className="flex gap-2">
             <span aria-hidden="true" className="text-anil">
               ✓
             </span>
-            {a}
-          </li>
-        ))}
-      </ul>
+                {a}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </li>
   )
 }

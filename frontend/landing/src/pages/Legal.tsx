@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Footer, SmallSign } from '../Layout'
-import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../site'
+import { PROVISIONAL, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../site'
 
 // Legal pages: static and provisional (design §6.13). The owner of the
 // product writes the final texts (master plan §4). Data that is still
@@ -23,7 +23,7 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
           <h1 className="text-3xl font-bold">{title}</h1>
           <p className="text-gris">Última actualización: {UPDATED}.</p>
           <p className="rounded-control bg-anil-suave px-4 py-3 text-anil">
-            Texto provisional: la versión definitiva la publicará NIMBRA antes de abrir el servicio al público.
+            {PROVISIONAL}: la versión definitiva la publicará NIMBRA antes de abrir el servicio al público.
           </p>
           {children}
         </article>

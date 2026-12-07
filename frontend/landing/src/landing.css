@@ -9,6 +9,9 @@
 
 @layer base {
   html {
+    /* A long word (or text at 200 %) breaks instead of pushing the page
+       wider than the screen. */
+    overflow-wrap: anywhere;
     background: var(--color-papel);
     color: var(--color-tinta);
     font-family: var(--font-sans);

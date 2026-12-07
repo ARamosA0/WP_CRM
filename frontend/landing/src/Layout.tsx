@@ -3,7 +3,14 @@ import { TAGLINE, WHATSAPP_URL } from './site'
 
 // Document is the whole HTML page. It carries no script: the landing is
 // read as it comes, by a person, a search engine or Meta's review.
-export function Document(props: { title: string; description: string; cssHref: string; children: ReactNode }) {
+export function Document(props: {
+  title: string
+  description: string
+  cssHref: string
+  /** The page's own address: /privacidad.html serves the same page. */
+  path: string
+  children: ReactNode
+}) {
   return (
     <html lang="es-PE">
       <head>
@@ -16,6 +23,7 @@ export function Document(props: { title: string; description: string; cssHref: s
         <meta property="og:description" content={props.description} />
         <meta property="og:type" content="website" />
         <meta property="og:locale" content="es_PE" />
+        <link rel="canonical" href={props.path} />
         <link rel="icon" type="image/png" href="/favicon.png" />
         <link rel="stylesheet" href={props.cssHref} />
       </head>
@@ -27,7 +35,7 @@ export function Document(props: { title: string; description: string; cssHref: s
 // Brand is the logo and the name, as painted on the sign.
 export function Brand({ size }: { size: 'big' | 'small' }) {
   return (
-    <a href="/" className="inline-flex items-center gap-3 rounded-letrero text-anil">
+    <a href="/" className="inline-flex min-h-11 items-center gap-3 rounded-letrero text-anil">
       <img
         src="/nimbra-192.png"
         alt=""
@@ -35,7 +43,9 @@ export function Brand({ size }: { size: 'big' | 'small' }) {
         height={size === 'big' ? 72 : 40}
         className={size === 'big' ? 'size-14 sm:size-18' : 'size-10'}
       />
-      <span className={`font-letrero leading-none ${size === 'big' ? 'text-[clamp(2.75rem,11vw,5.5rem)]' : 'text-2xl'}`}>
+      {/* The big name follows the screen's width, not the text size: it is
+          the logotype, and it must fit on a 320 px phone at 200 % text. */}
+      <span className={`font-letrero leading-none ${size === 'big' ? 'text-[min(12vw,5.5rem)]' : 'text-2xl'}`}>
         NIMBRA
       </span>
     </a>

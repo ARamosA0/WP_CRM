@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { prerender } from 'react-dom/static'
-import { CATALOG, type Catalog } from './catalog'
+import { CATALOG, checkCatalog, type Catalog } from './catalog'
+import { PROVISIONAL } from './site'
 import { Document } from './Layout'
 import { Home } from './pages/Home'
 import { DataDeletion, Privacy, Terms } from './pages/Legal'
@@ -51,12 +52,22 @@ export const PAGES: Page[] = [
   },
 ]
 
+// appBase is where the app's pages hang from: an http(s) URL without its
+// query, hash or trailing slashes, so "/registro" goes after its path.
+export function appBase(appUrl: string): string {
+  const url = appUrl.trim()
+  if (!/^https?:\/\/[^/?#]/i.test(url)) throw new Error(`la URL de la app no es http(s): ${appUrl}`)
+  return url.replace(/[?#].*$/s, '').replace(/\/+$/, '')
+}
+
 export async function renderPage(path: string, options: RenderOptions): Promise<string> {
   const page = PAGES.find((p) => p.path === path)
   if (!page) throw new Error(`no hay una página ${path}`)
-  const o = { ...options, appUrl: options.appUrl.replace(/\/+$/, ''), catalog: options.catalog ?? CATALOG }
+  const catalog = options.catalog ?? CATALOG
+  checkCatalog(catalog)
+  const o = { ...options, appUrl: appBase(options.appUrl), catalog }
   const { prelude } = await prerender(
-    <Document title={page.title} description={page.description} cssHref={o.cssHref}>
+    <Document title={page.title} description={page.description} cssHref={o.cssHref} path={page.path}>
       {page.body(o)}
     </Document>,
   )
@@ -64,8 +75,16 @@ export async function renderPage(path: string, options: RenderOptions): Promise<
   return html.startsWith('<!DOCTYPE html>') ? html : `<!DOCTYPE html>${html}`
 }
 
-// findPlaceholders lists the data still missing in a page ("[RUC]"…): a
-// page with any cannot be published.
+
+// findPlaceholders lists what still keeps a page from being published: the
+// data still missing ("[RUC]"…) and the provisional notice. It reads the
+// page's text, not its tags, so a class like text-[2.5rem] is not one.
 export function findPlaceholders(html: string): string[] {
-  return [...new Set(html.match(/\[[A-ZÁÉÍÓÚÑ][^\]<\n]{0,40}\]/g) ?? [])]
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(style|title)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<[^>]*>/g, ' ')
+  const found: string[] = [...(text.match(/\[[^[\]\n]{1,120}\]/g) ?? [])]
+  if (text.includes(PROVISIONAL)) found.push(PROVISIONAL)
+  return [...new Set(found)]
 }

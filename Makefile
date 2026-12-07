@@ -43,24 +43,25 @@ test-frontend:
 	cd frontend && npm ci && npm run lint -w app -w landing && npm run typecheck -w app -w landing && npm test -w app -w landing -- --run
 
 # Extremo a extremo en celular, tablet y PC (requiere Docker y los puertos
-# 8080 y 4173 libres). Ver scripts/e2e.sh.
+# 8080, 4173 y 4174 libres). Ver scripts/e2e.sh.
 e2e:
 	./scripts/e2e.sh
 
-# Imágenes del perfil full: backend (api, receptor, workers, migrate) y app.
+# Imágenes del perfil full: backend (api, receptor, workers, migrate), app y landing.
 docker-build:
 	docker compose --profile full build
 
 # Levanta el perfil full y verifica cada proceso desde afuera (requiere los
-# puertos 8080, 8081, 8082 y 8088 libres). Ver scripts/smoke.sh.
+# puertos 8080, 8081, 8082, 8088 y 8089 libres). Ver scripts/smoke.sh.
 smoke:
 	./scripts/smoke.sh
 
-# Pruebas adversariales del Hito D que necesitan el perfil full de compose
-# (SIGTERM, caída de la base, nginx, contenido de las imágenes). Las que no
-# usan Docker ya corren en test-unit y test-integration.
+# Pruebas adversariales que necesitan las imágenes de compose: las del Hito D
+# (SIGTERM, caída de la base, nginx, contenido de las imágenes) y las del
+# nginx de la landing. Las que no usan Docker ya corren en test-unit y
+# test-integration.
 adversarial-entrega:
-	cd backend && WACRM_ADVERSARIAL_COMPOSE=1 go test -count=1 ./tests/adversarial/fase0-entrega/
+	cd backend && WACRM_ADVERSARIAL_COMPOSE=1 go test -count=1 ./tests/adversarial/fase0-entrega/ ./tests/adversarial/fase1-landing/
 
 # Aplica las migraciones con MIGRATIONS_DATABASE_URL (ver .env.example).
 migrate:
