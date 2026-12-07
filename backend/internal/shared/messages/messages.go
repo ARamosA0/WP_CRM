@@ -51,10 +51,15 @@ const maxIDInKey = 216
 
 // PartitionKey is the partition key of the messages of c to the business
 // org. It includes the business, so a delivery that fails for one business
-// never holds back the messages of the same person to another. An id too
-// long to fit (no real one is) is replaced by its SHA-256.
+// never holds back the messages of the same person to another. It uses the
+// phone when WhatsApp shares it, so a person's messages with and without
+// BSUID go in order. An id too long to fit (no real one is) is replaced by
+// its SHA-256.
 func PartitionKey(org uuid.UUID, c Contact) string {
 	id := c.WhatsAppID
+	if c.Phone != "" {
+		id = c.Phone
+	}
 	if len(id) > maxIDInKey {
 		sum := sha256.Sum256([]byte(id))
 		id = "sha256:" + hex.EncodeToString(sum[:])

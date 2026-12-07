@@ -54,7 +54,8 @@ type Message struct {
 type Repository interface {
 	// UpsertConversation returns the id of the conversation of c's business
 	// with c.WhatsAppID, adding c when there is none. It keeps the latest
-	// contact data and the latest message time.
+	// contact data and the latest message time. A conversation recorded by the
+	// phone (no BSUID then) takes c.WhatsAppID when it comes with that phone.
 	UpsertConversation(ctx context.Context, c Conversation) (uuid.UUID, error)
 	// AddMessage stores m unless its business already has a message with
 	// m.WAMID.

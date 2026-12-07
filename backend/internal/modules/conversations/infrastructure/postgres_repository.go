@@ -4,6 +4,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -30,6 +31,29 @@ func NewPostgresRepository(m *database.TxManager) *PostgresRepository {
 
 // UpsertConversation implements domain.Repository.
 func (r *PostgresRepository) UpsertConversation(ctx context.Context, c domain.Conversation) (uuid.UUID, error) {
+	// A person who wrote without BSUID has the phone as id. When the BSUID
+	// comes with that phone, the conversation takes it; a message with only
+	// the phone joins the conversation that already has it.
+	switch {
+	case c.ContactPhone == "":
+	case c.WhatsAppID != c.ContactPhone:
+		if _, err := r.m.Q(ctx).Exec(ctx, `
+			UPDATE conversations SET whatsapp_id = $3
+			WHERE organization_id = $1 AND whatsapp_id = $2
+			  AND NOT EXISTS (SELECT 1 FROM conversations WHERE organization_id = $1 AND whatsapp_id = $3)`,
+			c.OrganizationID, c.ContactPhone, c.WhatsAppID); err != nil {
+			return uuid.Nil, fmt.Errorf("pasar la conversación al BSUID: %w", err)
+		}
+	default:
+		err := r.m.Q(ctx).QueryRow(ctx, `
+			SELECT whatsapp_id FROM conversations
+			WHERE organization_id = $1 AND contact_phone = $2
+			ORDER BY whatsapp_id = $2, created_at LIMIT 1`,
+			c.OrganizationID, c.ContactPhone).Scan(&c.WhatsAppID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, fmt.Errorf("buscar la conversación por teléfono: %w", err)
+		}
+	}
 	var id uuid.UUID
 	err := r.m.Q(ctx).QueryRow(ctx, `
 		INSERT INTO conversations (id, organization_id, whatsapp_id, contact_phone, contact_name, last_message_at, created_at)

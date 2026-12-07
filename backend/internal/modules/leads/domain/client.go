@@ -30,6 +30,8 @@ type ClientRepository interface {
 	// Upsert adds c, or, when the business already has a client with its
 	// WhatsAppID, updates the phone and profile name WhatsApp now shares
 	// without forgetting the ones it shared before. The profile name only
-	// changes with a message newer than the last one seen.
+	// changes with a message newer than the last one seen. A client
+	// recorded by its phone (no BSUID then) takes the BSUID when it comes
+	// with that phone.
 	Upsert(ctx context.Context, c Client) error
 }
