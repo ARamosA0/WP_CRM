@@ -405,17 +405,22 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	}
 }
 
-// drain fans out, then processes batches while they come back full.
+// drain fans out and processes batches while there is work. A batch takes
+// one delivery per partition, and finishing it readies the next one of
+// that partition (and handlers publish new events): stopping at a batch
+// that is not full would make a burst of one person's messages wait one
+// poll interval per message.
 func (d *Dispatcher) drain(ctx context.Context) {
-	if _, err := d.FanOut(ctx); err != nil && ctx.Err() == nil {
-		d.opts.Logger.Error("falló el reparto de eventos", "error", err)
-	}
 	for ctx.Err() == nil {
+		fanned, err := d.FanOut(ctx)
+		if err != nil && ctx.Err() == nil {
+			d.opts.Logger.Error("falló el reparto de eventos", "error", err)
+		}
 		n, err := d.ProcessBatch(ctx)
 		if err != nil && ctx.Err() == nil {
 			d.opts.Logger.Error("falló el procesamiento de entregas", "error", err)
 		}
-		if err != nil || n < d.opts.BatchSize {
+		if err != nil || (n == 0 && fanned == 0) {
 			return
 		}
 	}
