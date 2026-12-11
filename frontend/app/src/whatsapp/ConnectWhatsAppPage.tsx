@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { Letrero, Section } from '../shell/Letrero'
-import { fetchSetup, useConnect, useConnection, type Connection } from './api'
+import { fetchSetup, isAlreadyConnected, useConnect, useConnection, type Connection } from './api'
 import { loadSdk, runSignup } from './embeddedSignup'
 
 const primary = 'min-h-12 rounded-control bg-anil px-5 text-base font-bold text-blanco disabled:opacity-70'
@@ -103,6 +103,8 @@ function useSignup() {
         ...(result.phoneNumberId ? { phone_number_id: result.phoneNumberId } : {}),
       })
     } catch (err) {
+      // useConnect shows the number as it is now.
+      if (isAlreadyConnected(err)) return
       setProblem(err instanceof ApiError && err.code !== 'internal' && err.code !== 'network' ? err.message : FAILED)
     } finally {
       setWorking(false)

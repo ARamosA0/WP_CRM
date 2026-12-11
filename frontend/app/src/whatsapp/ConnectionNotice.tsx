@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useConnection } from './api'
 
@@ -9,10 +10,12 @@ import { useConnection } from './api'
 export function ConnectionNotice() {
   const { data } = useConnection({ watch: true })
   const { pathname } = useLocation()
+  const [strip, setStrip] = useState<HTMLElement | null>(null)
+  const fixed = useFitsOnTop(strip)
   if (data?.disconnected) {
-    if (pathname === '/mas/whatsapp') return null
+    if (isReconnectPage(pathname)) return null
     return (
-      <div role="alert" className="sticky top-0 z-20 bg-chicha text-blanco">
+      <div ref={setStrip} role="alert" className={`${fixed ? 'sticky top-0' : 'relative'} z-20 bg-chicha text-blanco`}>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 lg:px-8 lg:pt-3">
           <p className="min-w-0 flex-[1_1_15rem]">
             <b className="block text-lg">Tu WhatsApp se desconectó.</b>
@@ -39,4 +42,43 @@ export function ConnectionNotice() {
     )
   }
   return null
+}
+
+// isReconnectPage reports whether pathname is /mas/whatsapp, written as the
+// router matches it: any case, with or without a trailing slash.
+function isReconnectPage(pathname: string) {
+  return pathname.replace(/\/+$/, '').toLowerCase() === '/mas/whatsapp'
+}
+
+// A fixed strip may take at most this share of the screen: with large text
+// or a phone on its side, a taller one would leave, with the bottom bar,
+// too little to read, so it scrolls with the page instead.
+const MAX_FIXED_SHARE = 0.3
+
+// useFitsOnTop reports whether el fits fixed on top of the screen. While it
+// does, the page keeps its height free when it scrolls an element into
+// view, so the focus never ends under it (WCAG 2.4.11).
+function useFitsOnTop(el: HTMLElement | null) {
+  const [fits, setFits] = useState(true)
+  useEffect(() => {
+    if (!el) return
+    const root = document.documentElement
+    const check = () => {
+      const height = el.offsetHeight
+      const ok = height <= window.innerHeight * MAX_FIXED_SHARE
+      setFits(ok)
+      // The extra 8 px fit the 3 px focus ring and its 2 px offset.
+      root.style.setProperty('--connection-notice-height', ok ? `${height + 8}px` : '0px')
+    }
+    check()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check)
+    observer?.observe(el)
+    window.addEventListener('resize', check)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', check)
+      root.style.removeProperty('--connection-notice-height')
+    }
+  }, [el])
+  return fits
 }

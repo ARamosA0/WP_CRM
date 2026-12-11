@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 
 // The WhatsApp connection of the business (backend/api/openapi.yaml).
 
@@ -44,5 +44,14 @@ export function useConnect() {
   return useMutation({
     mutationFn: (input: ConnectInput) => api<Connection>('/api/channels/whatsapp/connect', { method: 'POST', body: input }),
     onSuccess: (connection) => queryClient.setQueryData(connectionKey, connection),
+    // Meta, or another owner, connected the number meanwhile: what the page
+    // shows is old, and the connection as it is now replaces it.
+    onError: (err) =>
+      isAlreadyConnected(err) ? queryClient.invalidateQueries({ queryKey: connectionKey }) : undefined,
   })
+}
+
+/** The business already had its number connected when it tried to connect one. */
+export function isAlreadyConnected(err: unknown) {
+  return err instanceof ApiError && err.code === 'channels.already_connected'
 }
