@@ -14,6 +14,8 @@ ALTER TABLE channels_whatsapp_numbers
   -- Time of the newest report of Meta applied: Meta does not keep the
   -- order of its webhooks, and an older report must not undo a newer one.
   ADD COLUMN state_reported_at timestamptz,
+  -- When Meta last reported the account connected again.
+  ADD COLUMN reconnected_at    timestamptz,
   -- When the phone last sent a message.
   ADD COLUMN last_echo_at      timestamptz,
   ADD CONSTRAINT channels_whatsapp_numbers_disconnect_reason
@@ -37,6 +39,7 @@ DROP FUNCTION channels_account_owners(text);
 ALTER TABLE channels_whatsapp_numbers
   DROP CONSTRAINT channels_whatsapp_numbers_disconnect_reason,
   DROP COLUMN last_echo_at,
+  DROP COLUMN reconnected_at,
   DROP COLUMN state_reported_at,
   DROP COLUMN disconnect_reason,
   DROP COLUMN disconnected_at;

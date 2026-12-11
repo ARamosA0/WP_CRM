@@ -106,7 +106,7 @@ func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in
 	}
 	err = s.d.Tx.InOrgTx(ctx, p.OrganizationID, func(ctx context.Context) error {
 		if reconnecting {
-			return s.d.Numbers.Reconnect(ctx, n, sealed)
+			return s.d.Numbers.Reconnect(ctx, n, sealed, current.ConnectedAt)
 		}
 		return s.d.Numbers.Add(ctx, n, sealed)
 	})

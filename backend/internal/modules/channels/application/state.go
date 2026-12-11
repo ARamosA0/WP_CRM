@@ -2,13 +2,11 @@ package application
 
 import (
 	"context"
-	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/ARamosA0/WP_CRM/backend/internal/modules/channels/domain"
-	"github.com/ARamosA0/WP_CRM/backend/internal/shared/events"
-	"github.com/ARamosA0/WP_CRM/backend/internal/shared/messages"
 	"github.com/ARamosA0/WP_CRM/backend/internal/shared/tx"
 )
 
@@ -17,64 +15,48 @@ import (
 // reconnected the account. Its payload is a domain.StateReport.
 const EventStateReported = "canal.estado_informado"
 
-// EventDisconnected is published when Meta disconnects a business's
-// number, and EventConnected when it is connected again. Their payload is
-// a ConnectionChanged.
-const (
-	EventDisconnected = "canal.desconectado"
-	EventConnected    = "canal.conectado"
-)
+// EventPhoneActivity is published, once per notification and business,
+// when the phone of the business's number sent messages. Its payload is a
+// PhoneActivity. One event, not one per message: only the latest matters,
+// and a burst of messages must not queue a burst of work.
+const EventPhoneActivity = "canal.actividad_celular"
 
-// ConnectionChanged is the payload of EventDisconnected and EventConnected.
-type ConnectionChanged struct {
-	DisplayPhoneNumber string `json:"display_phone_number"`
-	// Reason is why Meta disconnected the number (PRIMARY_INACTIVITY…);
-	// empty in EventConnected.
-	Reason string `json:"reason,omitempty"`
+// PhoneActivity is the payload of EventPhoneActivity.
+type PhoneActivity struct {
+	// At is when the phone sent the latest of those messages.
+	At time.Time `json:"at"`
 }
+
+// The events about the connection of a number, re-exported for the
+// modules that subscribe to them.
+const (
+	EventDisconnected = domain.EventDisconnected
+	EventConnected    = domain.EventConnected
+)
 
 // StateService keeps the state of the connection of each number.
 type StateService struct {
 	numbers domain.NumberRepository
 	txr     tx.Runner
-	pub     events.Publisher
 }
 
 // NewStateService returns a StateService over its ports.
-func NewStateService(numbers domain.NumberRepository, txr tx.Runner, pub events.Publisher) *StateService {
-	return &StateService{numbers: numbers, txr: txr, pub: pub}
+func NewStateService(numbers domain.NumberRepository, txr tx.Runner) *StateService {
+	return &StateService{numbers: numbers, txr: txr}
 }
 
-// ApplyReport applies to org's number what Meta reported and, when the
-// number goes from connected to disconnected or back, publishes
-// EventDisconnected or EventConnected, in the same transaction.
+// ApplyReport applies to org's number what Meta reported; the repository
+// announces the change, if any, in the same transaction.
 func (s *StateService) ApplyReport(ctx context.Context, org uuid.UUID, r domain.StateReport) error {
 	return s.txr.InOrgTx(ctx, org, func(ctx context.Context) error {
-		changed, err := s.numbers.ApplyReport(ctx, org, r)
-		if err != nil || !changed {
-			return err
-		}
-		n, _, err := s.numbers.Get(ctx, org)
-		if err != nil {
-			return err
-		}
-		eventType := EventConnected
-		if n.Disconnected() {
-			eventType = EventDisconnected
-		}
-		ev, err := events.New(eventType, org, partitionKey(org),
-			ConnectionChanged{DisplayPhoneNumber: n.DisplayPhoneNumber, Reason: n.DisconnectReason})
-		if err != nil {
-			return fmt.Errorf("anunciar el cambio de la conexión: %w", err)
-		}
-		return s.pub.Publish(ctx, ev)
+		return s.numbers.ApplyReport(ctx, org, r)
 	})
 }
 
-// RecordEcho keeps the time the phone of org's number sent e.
-func (s *StateService) RecordEcho(ctx context.Context, org uuid.UUID, e messages.PhoneEcho) error {
+// RecordActivity keeps when the phone of org's number last sent a message.
+func (s *StateService) RecordActivity(ctx context.Context, org uuid.UUID, a PhoneActivity) error {
 	return s.txr.InOrgTx(ctx, org, func(ctx context.Context) error {
-		return s.numbers.RecordEcho(ctx, org, e.SentAt)
+		return s.numbers.RecordEcho(ctx, org, a.At)
 	})
 }
 

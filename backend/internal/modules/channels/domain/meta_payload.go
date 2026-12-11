@@ -84,7 +84,7 @@ func ParseMetaMessages(body []byte, received time.Time) ([]messages.Received, er
 				c.WhatsAppID = cmp.Or(c.WhatsAppID, c.Phone)
 				out = append(out, messages.Received{
 					WAMID:         clean(m.ID),
-					PhoneNumberID: v.Metadata.PhoneNumberID,
+					PhoneNumberID: clean(v.Metadata.PhoneNumberID),
 					Contact:       c,
 					Type:          cmp.Or(clean(m.Type), "unsupported"),
 					Text:          clean(textOf(m)),

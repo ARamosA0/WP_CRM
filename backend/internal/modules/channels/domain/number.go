@@ -20,8 +20,29 @@ type Number struct {
 	// connected. DisconnectReason says why, as Meta says it.
 	DisconnectedAt   time.Time
 	DisconnectReason string
+	// ReconnectedAt is when Meta last reported the account connected again
+	// (ACCOUNT_RECONNECTED); zero if never.
+	ReconnectedAt time.Time
 	// LastEchoAt is when the phone last sent a message; zero if never.
 	LastEchoAt time.Time
+}
+
+// Events about the connection of a business's number, published in the
+// same transaction that changes it: EventDisconnected when Meta disconnects
+// it, EventConnected when it is connected again, by Meta or by the owner.
+// Their payload is a ConnectionChanged.
+const (
+	EventDisconnected = "canal.desconectado"
+	EventConnected    = "canal.conectado"
+)
+
+// ConnectionChanged is the payload of EventDisconnected and EventConnected.
+type ConnectionChanged struct {
+	DisplayPhoneNumber string `json:"display_phone_number"`
+	// Reason is why Meta disconnected the number (PRIMARY_INACTIVITY…), and
+	// DisconnectedAt when; both empty in EventConnected.
+	Reason         string    `json:"reason,omitempty"`
+	DisconnectedAt time.Time `json:"disconnected_at,omitzero"`
 }
 
 // Disconnected reports whether Meta disconnected the number.
@@ -36,14 +57,17 @@ func (n Number) Disconnected() bool {
 const PhoneIdleAfter = 10 * 24 * time.Hour
 
 // PhoneIdle reports whether, at now, the phone of a connected number has
-// gone PhoneIdleAfter without sending a message since it was connected.
+// gone PhoneIdleAfter without sending a message since it was connected or
+// reconnected.
 func (n Number) PhoneIdle(now time.Time) bool {
 	if n.Disconnected() {
 		return false
 	}
 	last := n.ConnectedAt
-	if n.LastEchoAt.After(last) {
-		last = n.LastEchoAt
+	for _, t := range []time.Time{n.ReconnectedAt, n.LastEchoAt} {
+		if t.After(last) {
+			last = t
+		}
 	}
 	return now.Sub(last) >= PhoneIdleAfter
 }
@@ -63,15 +87,21 @@ type NumberRepository interface {
 	// ErrAlreadyConnected or ErrNumberTaken when the business or the number
 	// is already connected.
 	Add(ctx context.Context, n Number, sealedToken []byte) error
-	// Reconnect replaces the disconnected number of n.OrganizationID with
-	// n and its sealed access token. It returns ErrAlreadyConnected when
-	// the business has no disconnected number, and ErrNumberTaken when
-	// another business connected n.
-	Reconnect(ctx context.Context, n Number, sealedToken []byte) error
-	// ApplyReport applies to org's number what Meta reported, unless a
-	// newer report or connection was already applied. changed is true when
-	// the number went from connected to disconnected or back.
-	ApplyReport(ctx context.Context, org uuid.UUID, r StateReport) (changed bool, err error)
+	// Reconnect replaces the number of n.OrganizationID with n and its
+	// sealed access token, after the owner completed Embedded Signup again,
+	// and publishes EventConnected if it was disconnected. connectedAt is
+	// the ConnectedAt the owner started from: if another reconnection
+	// changed it meanwhile it returns ErrAlreadyConnected. A reconnection
+	// Meta reported meanwhile does not count: the owner's number and token
+	// stay. It returns ErrNumberTaken when another business connected n.
+	Reconnect(ctx context.Context, n Number, sealedToken []byte, connectedAt time.Time) error
+	// ApplyReport applies to org's number what Meta reported and, when the
+	// number goes from connected to disconnected or back, publishes
+	// EventDisconnected or EventConnected. Meta writes whole seconds: a
+	// report of a second before the last one applied (or the connection)
+	// changes nothing, and in the same second a disconnection wins, so the
+	// result does not depend on the order the reports arrive in.
+	ApplyReport(ctx context.Context, org uuid.UUID, r StateReport) error
 	// RecordEcho keeps at as the time the phone of org's number last sent
 	// a message, unless it already has a later one.
 	RecordEcho(ctx context.Context, org uuid.UUID, at time.Time) error

@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/ARamosA0/WP_CRM/backend/internal/shared/messages"
 )
 
 // StateReport is what Meta reported about the connection of the numbers of
@@ -22,79 +20,123 @@ type StateReport struct {
 	At     time.Time `json:"at"`
 }
 
-// metaConnection is the part of a webhook about the connection: the
-// account updates and the echoes of the phone (field "smb_message_echoes").
-type metaConnection struct {
-	Entry []struct {
-		ID      string   `json:"id"`
-		Time    unixTime `json:"time"`
-		Changes []struct {
-			Field string `json:"field"`
-			Value struct {
-				Event    string `json:"event"`
-				WABAInfo struct {
-					WABAID string `json:"waba_id"`
-				} `json:"waba_info"`
-				DisconnectionInfo struct {
-					Reason string `json:"reason"`
-				} `json:"disconnection_info"`
-				Metadata struct {
-					PhoneNumberID string `json:"phone_number_id"`
-				} `json:"metadata"`
-				MessageEchoes []struct {
-					ID        string   `json:"id"`
-					Timestamp unixTime `json:"timestamp"`
-				} `json:"message_echoes"`
-			} `json:"value"`
-		} `json:"changes"`
-	} `json:"entry"`
+// PhoneEcho is a message the business sent from the WhatsApp Business app
+// of its phone (webhook field "smb_message_echoes").
+type PhoneEcho struct {
+	PhoneNumberID string
+	// At is when it was sent, never later than when it reached NIMBRA.
+	At time.Time
 }
+
+// The parts of a webhook about the connection. Each entry, change and echo
+// is read on its own: one with an unexpected shape is left out without
+// losing the others.
+type (
+	metaConnectionNotification struct {
+		Entry []json.RawMessage `json:"entry"`
+	}
+	metaConnectionEntry struct {
+		ID      string            `json:"id"`
+		Time    unixTime          `json:"time"`
+		Changes []json.RawMessage `json:"changes"`
+	}
+	metaConnectionChange struct {
+		Field string          `json:"field"`
+		Value json.RawMessage `json:"value"`
+	}
+	metaAccountUpdate struct {
+		Event    string `json:"event"`
+		WABAInfo struct {
+			WABAID string `json:"waba_id"`
+		} `json:"waba_info"`
+		DisconnectionInfo struct {
+			Reason string `json:"reason"`
+		} `json:"disconnection_info"`
+	}
+	metaEchoes struct {
+		Metadata struct {
+			PhoneNumberID string `json:"phone_number_id"`
+		} `json:"metadata"`
+		MessageEchoes json.RawMessage `json:"message_echoes"`
+	}
+	metaEcho struct {
+		Timestamp unixTime `json:"timestamp"`
+	}
+)
 
 // ParseMetaConnection returns, in order, what a notification of Meta says
 // about the connection: the account updates that disconnect or reconnect
 // numbers (PARTNER_REMOVED, ACCOUNT_OFFBOARDED, ACCOUNT_RECONNECTED) and the
-// messages the business sent from its phone. Other updates are left out. A
-// time that is missing, invalid or later than received counts as received:
-// a time in the future would hide every report after it.
-func ParseMetaConnection(body []byte, received time.Time) ([]StateReport, []messages.PhoneEcho, error) {
-	var n metaConnection
+// messages the business sent from its phone. Other updates, and parts with
+// an unexpected shape, are left out. A time that is missing, invalid or
+// later than received counts as received: a time in the future would hide
+// every report after it.
+func ParseMetaConnection(body []byte, received time.Time) ([]StateReport, []PhoneEcho, error) {
+	var n metaConnectionNotification
 	if err := json.Unmarshal(body, &n); err != nil {
 		return nil, nil, fmt.Errorf("leer la notificación de Meta: %w", err)
 	}
 	var reports []StateReport
-	var echoes []messages.PhoneEcho
-	for _, e := range n.Entry {
-		for _, ch := range e.Changes {
-			v := ch.Value
+	var echoes []PhoneEcho
+	for _, rawEntry := range n.Entry {
+		var e metaConnectionEntry
+		if json.Unmarshal(rawEntry, &e) != nil {
+			continue
+		}
+		for _, rawChange := range e.Changes {
+			var ch metaConnectionChange
+			if json.Unmarshal(rawChange, &ch) != nil {
+				continue
+			}
 			switch ch.Field {
 			case "account_update":
-				r := StateReport{WABAID: clean(cmp.Or(v.WABAInfo.WABAID, e.ID)), At: e.Time.at(received)}
-				switch v.Event {
-				case "PARTNER_REMOVED", "ACCOUNT_OFFBOARDED":
-					r.Reason = clean(cmp.Or(v.DisconnectionInfo.Reason, v.Event))
-				case "ACCOUNT_RECONNECTED":
-					r.Connected = true
-				default:
-					continue
-				}
-				if r.WABAID != "" {
+				if r, ok := accountReport(ch.Value, e, received); ok {
 					reports = append(reports, r)
 				}
 			case "smb_message_echoes":
-				for _, m := range v.MessageEchoes {
-					if v.Metadata.PhoneNumberID == "" {
-						continue
-					}
-					echoes = append(echoes, messages.PhoneEcho{
-						WAMID:         clean(m.ID),
-						PhoneNumberID: v.Metadata.PhoneNumberID,
-						SentAt:        m.Timestamp.at(received),
-					})
-				}
+				echoes = append(echoes, phoneEchoes(ch.Value, received)...)
 			}
 		}
 	}
 	return reports, echoes, nil
+}
+
+func accountReport(value json.RawMessage, e metaConnectionEntry, received time.Time) (StateReport, bool) {
+	var v metaAccountUpdate
+	if json.Unmarshal(value, &v) != nil {
+		return StateReport{}, false
+	}
+	r := StateReport{WABAID: clean(cmp.Or(v.WABAInfo.WABAID, e.ID)), At: e.Time.at(received)}
+	switch v.Event {
+	case "PARTNER_REMOVED", "ACCOUNT_OFFBOARDED":
+		r.Reason = clean(cmp.Or(v.DisconnectionInfo.Reason, v.Event))
+	case "ACCOUNT_RECONNECTED":
+		r.Connected = true
+	default:
+		return StateReport{}, false
+	}
+	return r, r.WABAID != ""
+}
+
+func phoneEchoes(value json.RawMessage, received time.Time) []PhoneEcho {
+	var v metaEchoes
+	if json.Unmarshal(value, &v) != nil {
+		return nil
+	}
+	phoneNumberID := clean(v.Metadata.PhoneNumberID)
+	var raw []json.RawMessage
+	if phoneNumberID == "" || json.Unmarshal(v.MessageEchoes, &raw) != nil {
+		return nil
+	}
+	var out []PhoneEcho
+	for _, r := range raw {
+		var m metaEcho
+		if json.Unmarshal(r, &m) != nil {
+			continue
+		}
+		out = append(out, PhoneEcho{PhoneNumberID: phoneNumberID, At: m.Timestamp.at(received)})
+	}
+	return out
 }
 
 // unixTime is a time in Unix seconds, as a number or in a string: Meta's

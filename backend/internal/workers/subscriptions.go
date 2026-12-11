@@ -25,7 +25,7 @@ import (
 //
 //	webhook.meta_recibido  → channels turns it into the messages of each business
 //	canal.estado_informado → channels disconnects or reconnects the number
-//	mensaje.eco_celular    → channels keeps when the phone last sent a message
+//	canal.actividad_celular → channels keeps when the phone last sent a message
 //	mensaje.recibido      → leads makes the person a client
 //	mensaje.recibido      → conversations keeps the message for Chats
 func Subscribe(d *eventbus.Dispatcher, pool *pgxpool.Pool, logger *slog.Logger) {
@@ -36,9 +36,9 @@ func Subscribe(d *eventbus.Dispatcher, pool *pgxpool.Pool, logger *slog.Logger) 
 	processor := channelsapp.NewProcessor(channelsinfra.NewPostgresInbox(m), numbers, m, pub, time.Now, logger)
 	d.Subscribe("channels.procesar_webhook_meta", channelsapp.EventMetaWebhookReceived,
 		channelsdelivery.HandleMetaWebhookReceived(processor))
-	state := channelsapp.NewStateService(numbers, m, pub)
+	state := channelsapp.NewStateService(numbers, m)
 	d.Subscribe("channels.aplicar_estado", channelsapp.EventStateReported, channelsdelivery.HandleStateReported(state))
-	d.Subscribe("channels.registrar_eco", messages.EventPhoneEcho, channelsdelivery.HandlePhoneEcho(state))
+	d.Subscribe("channels.registrar_actividad", channelsapp.EventPhoneActivity, channelsdelivery.HandlePhoneActivity(state))
 
 	leads := leadsapp.NewService(leadsinfra.NewPostgresClients(m), m, time.Now)
 	d.Subscribe("leads.registrar_cliente", messages.EventReceived, leadsdelivery.HandleMessageReceived(leads))
