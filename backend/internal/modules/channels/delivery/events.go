@@ -46,3 +46,15 @@ func HandlePhoneEcho(s *application.StateService) events.Handler {
 		return s.RecordEcho(ctx, ev.OrganizationID, e)
 	}
 }
+
+// HandleDisconnected emails the owners that Meta disconnected their number
+// (application.EventDisconnected).
+func HandleDisconnected(n *application.DisconnectionNotice) events.Handler {
+	return func(ctx context.Context, ev events.Event) error {
+		var c application.ConnectionChanged
+		if err := json.Unmarshal(ev.Payload, &c); err != nil {
+			return fmt.Errorf("leer el evento %s: %w", ev.ID, err)
+		}
+		return n.Send(ctx, ev.OrganizationID, c)
+	}
+}

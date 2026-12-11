@@ -49,9 +49,17 @@ func (s *ConnectionService) Status(ctx context.Context, p authctx.Principal) (n 
 	return n, ok, err
 }
 
+// PhoneIdle reports whether the phone of n has gone too long without
+// sending a message (domain.PhoneIdleAfter).
+func (s *ConnectionService) PhoneIdle(n domain.Number) bool {
+	return n.PhoneIdle(s.d.Now())
+}
+
 // Connect exchanges the code for the business token, reads the number,
 // subscribes the app to its webhooks and keeps the token encrypted. Only
-// the owner connects, and a business has one number.
+// the owner connects, and a business has one number. A business whose
+// number Meta disconnected connects again this way, with that number or
+// another one: its clients and chats stay.
 func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in ConnectInput) (domain.Number, error) {
 	if p.Role != "owner" {
 		return domain.Number{}, apperr.Forbidden("channels.owner_only", "Solo el dueño del negocio puede conectar WhatsApp.")
@@ -59,9 +67,11 @@ func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in
 	if strings.TrimSpace(in.Code) == "" || strings.TrimSpace(in.WABAID) == "" {
 		return domain.Number{}, apperr.Invalid("channels.invalid_signup", "Faltan datos de la conexión con WhatsApp. Intenta de nuevo.")
 	}
-	if _, ok, err := s.Status(ctx, p); err != nil {
+	current, reconnecting, err := s.Status(ctx, p)
+	if err != nil {
 		return domain.Number{}, err
-	} else if ok {
+	}
+	if reconnecting && !current.Disconnected() {
 		return domain.Number{}, errAlreadyConnected()
 	}
 
@@ -95,6 +105,9 @@ func (s *ConnectionService) Connect(ctx context.Context, p authctx.Principal, in
 		ConnectedAt:        s.d.Now().UTC(),
 	}
 	err = s.d.Tx.InOrgTx(ctx, p.OrganizationID, func(ctx context.Context) error {
+		if reconnecting {
+			return s.d.Numbers.Reconnect(ctx, n, sealed)
+		}
 		return s.d.Numbers.Add(ctx, n, sealed)
 	})
 	switch {

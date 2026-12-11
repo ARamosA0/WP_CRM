@@ -19,6 +19,7 @@ import (
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/eventbus"
 	"github.com/ARamosA0/WP_CRM/backend/internal/platform/httpserver"
 	platformjobs "github.com/ARamosA0/WP_CRM/backend/internal/platform/jobs"
+	"github.com/ARamosA0/WP_CRM/backend/internal/shared/notifications"
 	"github.com/ARamosA0/WP_CRM/backend/internal/workers"
 )
 
@@ -54,6 +55,7 @@ func run(logger *slog.Logger) error {
 	r := platformjobs.NewRunner(pool, platformjobs.Options{Logger: logger})
 	// Modules subscribe their handlers and register their jobs here.
 	workers.Subscribe(d, pool, logger)
+	workers.SubscribeNotices(d, pool, notifications.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom), cfg.PublicOrigin)
 	w := workers.New(d, r, logger)
 
 	ln, err := net.Listen("tcp", cfg.WorkersAddr)

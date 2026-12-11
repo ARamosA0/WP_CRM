@@ -307,7 +307,9 @@ paths:
       description: |
         Solo el dueño. Canjea el código de Embedded Signup por el token del
         negocio (que se guarda cifrado), lee el número y suscribe la app a
-        sus webhooks. Un negocio tiene un solo número.
+        sus webhooks. Un negocio tiene un solo número: si Meta lo
+        desconectó, esto lo reconecta, con el mismo número u otro, y sus
+        clientes y chats se quedan.
       tags: [whatsapp]
       security:
         - session: []
@@ -703,7 +705,18 @@ components:
         verified_name:
           type: string
           description: Nombre del negocio verificado por Meta. Solo si está conectado.
-    WhatsAppConnectRequest:
+        disconnected:
+          type: boolean
+          description: |
+            Meta desconectó el número (por ejemplo, WhatsApp Business pasó
+            unos 14 días sin abrirse en el celular). Se reconecta con
+            `POST /api/channels/whatsapp/connect`. Ausente si está conectado.
+        phone_idle:
+          type: boolean
+          description: |
+            El celular lleva 10 días o más sin enviar mensajes desde que se
+            conectó el número: hay que abrir WhatsApp Business para que Meta
+            no lo desconecte. Ausente si no es así o si está desconectado.
       type: object
       additionalProperties: false
       required: [code, waba_id]

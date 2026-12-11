@@ -1,13 +1,17 @@
 package workers_test
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/ARamosA0/WP_CRM/backend/internal/workers"
 )
 
 // Story 7: Meta tells, through its webhooks, when it disconnects a number
@@ -260,6 +264,83 @@ func TestConnection_AnEchoIsNotAMessageOfAClient(t *testing.T) {
 	}
 	if n := len(p.messages()); n != 0 {
 		t.Fatalf("%d mensajes, want 0", n)
+	}
+}
+
+type cnMail struct{ to, subject, body string }
+
+// cnMailer keeps the emails instead of sending them.
+type cnMailer struct {
+	mu   sync.Mutex
+	sent []cnMail
+}
+
+func (m *cnMailer) Send(_ context.Context, to, subject, body string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, cnMail{to, subject, body})
+	return nil
+}
+
+func (m *cnMailer) mails() []cnMail {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]cnMail(nil), m.sent...)
+}
+
+const cnOrigin = "https://app.nimbra.pe"
+
+// withMail subscribes the notices by email, sent through a cnMailer.
+func (p *pipeline) withMail() *cnMailer {
+	p.t.Helper()
+	m := &cnMailer{}
+	workers.SubscribeNotices(p.d, p.db.App, m, cnOrigin)
+	return m
+}
+
+// member adds a person with role to the business org.
+func (p *pipeline) member(org uuid.UUID, role, name, email string) {
+	p.t.Helper()
+	id := uuid.New()
+	ctx := p.t.Context()
+	if _, err := p.db.Owner.Exec(ctx, `
+		INSERT INTO users (id, email, name, password_hash, created_at) VALUES ($1, $2, $3, 'x', now())`,
+		id, email, name); err != nil {
+		p.t.Fatalf("crear el usuario: %v", err)
+	}
+	if _, err := p.db.Owner.Exec(ctx, `
+		INSERT INTO memberships (organization_id, user_id, role, available, in_rotation) VALUES ($1, $2, $3, true, true)`,
+		org, id, role); err != nil {
+		p.t.Fatalf("crear la membresía: %v", err)
+	}
+}
+
+// Criterion 1: besides the notice in the app, the owner gets an email that
+// says which number, why, and where to reconnect it. Only the owner
+// reconnects, so a seller gets none.
+func TestConnection_TheOwnerGetsAnEmailWhenMetaDisconnectsTheNumber(t *testing.T) {
+	p := newPipeline(t)
+	mail := p.withMail()
+	lupita := p.business("Zapatería Lupita", "pn-lupita")
+	p.member(lupita, "owner", "Lupita", "lupita@example.com")
+	p.member(lupita, "seller", "Pepe", "pepe@example.com")
+
+	p.receive(cnAccountUpdate(t, "negocio-en-meta", cnT0, cnPartnerRemoved("waba-pn-lupita", "PRIMARY_INACTIVITY")))
+
+	got := mail.mails()
+	if len(got) != 1 || got[0].to != "lupita@example.com" {
+		t.Fatalf("correos = %+v, want one to lupita@example.com", got)
+	}
+	if !cnContains(got[0].subject, "WhatsApp", "desconect") {
+		t.Errorf("asunto = %q, want it to say WhatsApp got disconnected", got[0].subject)
+	}
+	if !cnContains(got[0].body, "Hola Lupita", "+51 987 654 321", "14 días", "Reconectar", cnOrigin+"/mas/whatsapp") {
+		t.Errorf("cuerpo = %q, want the greeting, the number, the reason and the way to reconnect", got[0].body)
+	}
+
+	p.receive(cnAccountUpdate(t, "waba-pn-lupita", cnT0.Add(time.Hour), map[string]any{"event": "ACCOUNT_RECONNECTED"}))
+	if n := len(mail.mails()); n != 1 {
+		t.Fatalf("%d correos tras reconectar, want still 1", n)
 	}
 }
 
