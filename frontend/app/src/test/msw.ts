@@ -38,12 +38,29 @@ export const SIGNUP_CODE = 'codigo-de-meta'
 export const LUPITA_NUMBER = { display_phone_number: '+51 987 654 321', verified_name: 'Zapatería Lupita' }
 export const META_SETUP = { app_id: '1000000000000001', config_id: '2000000000000002', graph_version: 'v26.0' }
 
-type Connection = { connected: boolean; display_phone_number?: string; verified_name?: string }
+type Connection = {
+  connected: boolean
+  display_phone_number?: string
+  verified_name?: string
+  disconnected?: boolean
+  phone_idle?: boolean
+}
 let whatsapp: Connection = { connected: false }
 
 // connectWhatsApp makes the business in the fake have its number connected.
 export function connectWhatsApp() {
   whatsapp = { connected: true, ...LUPITA_NUMBER }
+}
+
+// disconnectWhatsApp makes the number of the business one Meta disconnected.
+export function disconnectWhatsApp() {
+  whatsapp = { connected: true, ...LUPITA_NUMBER, disconnected: true }
+}
+
+// idleWhatsApp makes the number one whose phone has gone 10 days without
+// sending a message.
+export function idleWhatsApp() {
+  whatsapp = { connected: true, ...LUPITA_NUMBER, phone_idle: true }
 }
 
 const handlers = [

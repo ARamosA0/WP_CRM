@@ -113,3 +113,57 @@ test('un mensaje con foto aparece en Chats como foto', async ({ page, request },
   const list = page.getByRole('list', { name: 'Conversaciones' })
   await expect(list.getByText('Foto: ¿Lo tienen en negro?')).toBeVisible({ timeout: 20_000 })
 })
+
+// Story 7 end to end: Meta disconnects the number (account_update through
+// the real receptor and workers), the app warns on every screen, the owner
+// gets an email, and reconnecting keeps the chats.
+const mailpit = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8025'
+
+test('si Meta desconecta el número, la app avisa, llega un correo y al reconectar los chats siguen', async ({ page, request }, info) => {
+  const s = await connectNewBusiness(page, request, info)
+  await page.getByRole('link', { name: 'Ver Chats' }).click()
+  await writes(request, s, { wamid: `wamid.antes.${Date.now()}`, type: 'text', text: 'Hola, ¿tienen talla 38?' })
+  const list = page.getByRole('list', { name: 'Conversaciones' })
+  await expect(list.getByText('Hola, ¿tienen talla 38?')).toBeVisible({ timeout: 20_000 })
+
+  const res = await request.post(`${fakeMeta}/_fake/account_updates`, {
+    data: { waba_id: s.waba_id, event: 'PARTNER_REMOVED', reason: 'PRIMARY_INACTIVITY' },
+  })
+  expect(res.status(), await res.text()).toBe(204)
+
+  // The owner sees it when coming back to NIMBRA, on every screen.
+  const notice = page.getByRole('alert').filter({ hasText: 'Tu WhatsApp se desconectó' })
+  await expect(async () => {
+    await page.reload()
+    await expect(notice).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
+  await page.getByRole('link', { name: 'Hoy' }).click()
+  await expect(notice).toBeVisible()
+
+  await expect
+    .poll(
+      async () => {
+        const inbox = (await (await request.get(`${mailpit}/api/v1/messages?limit=100`)).json()) as {
+          messages: { Subject: string; Snippet: string }[]
+        }
+        return inbox.messages.find((m) => m.Snippet.includes(s.display_phone_number))?.Subject ?? ''
+      },
+      { message: 'el correo de la desconexión llega al dueño', timeout: 30_000 },
+    )
+    .toBe('Tu WhatsApp se desconectó de NIMBRA')
+
+  // Reconnecting is Embedded Signup again, with a new code.
+  const again = { ...s, code: `${s.code}-otra-vez` }
+  const signup = await request.post(`${fakeMeta}/_fake/signups`, { data: { ...again, verified_name: 'Zapatería Lupita' } })
+  expect(signup.status(), 'la Graph API falsa registra el alta').toBe(204)
+  await page.evaluate((x) => {
+    ;(window as unknown as { __signup: unknown }).__signup = x
+  }, again)
+  await notice.getByRole('link', { name: 'Reconectar' }).click()
+  await page.getByRole('button', { name: 'Reconectar' }).click()
+  await expect(page.getByText('WhatsApp conectado')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Ver Chats' }).click()
+  await expect(list.getByText('Hola, ¿tienen talla 38?')).toBeVisible()
+  await expect(page.getByText('Tu WhatsApp se desconectó')).toHaveCount(0)
+})

@@ -10,6 +10,7 @@ import { ClientesPage } from './pages/ClientesPage'
 import { HoyPage } from './pages/HoyPage'
 import { MasPage } from './pages/MasPage'
 import { AppShell } from './shell/AppShell'
+import { ConnectionNotice } from './whatsapp/ConnectionNotice'
 import { ConnectWhatsAppPage } from './whatsapp/ConnectWhatsAppPage'
 
 export const routes: RouteObject[] = [
@@ -23,6 +24,7 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <AppShell>
+          <ConnectionNotice />
           <Outlet />
         </AppShell>
       </RequireAuth>

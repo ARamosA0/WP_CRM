@@ -7,6 +7,10 @@ export type Connection = {
   connected: boolean
   display_phone_number?: string
   verified_name?: string
+  /** Meta disconnected the number: it is reconnected with Embedded Signup. */
+  disconnected?: boolean
+  /** The phone has gone 10 days without sending a message. */
+  phone_idle?: boolean
 }
 
 export type MetaSetup = { app_id: string; config_id: string; graph_version: string }
@@ -17,12 +21,15 @@ export const connectionKey = ['whatsapp', 'connection'] as const
 
 // useConnection reads whether the business has its number connected. Hoy
 // asks again every 15 s while it is on screen, so it notices a connection
-// made from another device.
-export function useConnection(options: { poll?: boolean } = {}) {
+// made from another device. The notices of the connection (watch) ask
+// every minute and when the owner comes back to the app, as after opening
+// WhatsApp on the phone.
+export function useConnection(options: { poll?: boolean; watch?: boolean } = {}) {
   return useQuery({
     queryKey: connectionKey,
     queryFn: () => api<Connection>('/api/channels/whatsapp'),
-    refetchInterval: options.poll ? 15_000 : false,
+    refetchInterval: options.poll ? 15_000 : options.watch ? 60_000 : false,
+    refetchOnWindowFocus: options.watch ? 'always' : false,
   })
 }
 
