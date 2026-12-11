@@ -717,6 +717,7 @@ components:
             El celular lleva 10 días o más sin enviar mensajes desde que se
             conectó el número: hay que abrir WhatsApp Business para que Meta
             no lo desconecte. Ausente si no es así o si está desconectado.
+    WhatsAppConnectRequest:
       type: object
       additionalProperties: false
       required: [code, waba_id]
