@@ -16,6 +16,36 @@ type Number struct {
 	DisplayPhoneNumber string
 	VerifiedName       string
 	ConnectedAt        time.Time
+	// DisconnectedAt is when Meta disconnected the number; zero while it is
+	// connected. DisconnectReason says why, as Meta says it.
+	DisconnectedAt   time.Time
+	DisconnectReason string
+	// LastEchoAt is when the phone last sent a message; zero if never.
+	LastEchoAt time.Time
+}
+
+// Disconnected reports whether Meta disconnected the number.
+func (n Number) Disconnected() bool {
+	return !n.DisconnectedAt.IsZero()
+}
+
+// PhoneIdleAfter is how long the phone may go without sending a message
+// before NIMBRA warns: Meta disconnects the number when WhatsApp Business
+// goes about 14 days without being opened, and a message sent from the
+// phone is the only sign NIMBRA has that it was.
+const PhoneIdleAfter = 10 * 24 * time.Hour
+
+// PhoneIdle reports whether, at now, the phone of a connected number has
+// gone PhoneIdleAfter without sending a message since it was connected.
+func (n Number) PhoneIdle(now time.Time) bool {
+	if n.Disconnected() {
+		return false
+	}
+	last := n.ConnectedAt
+	if n.LastEchoAt.After(last) {
+		last = n.LastEchoAt
+	}
+	return now.Sub(last) >= PhoneIdleAfter
 }
 
 // ErrAlreadyConnected is returned when the business already has a number.
@@ -33,6 +63,18 @@ type NumberRepository interface {
 	// ErrAlreadyConnected or ErrNumberTaken when the business or the number
 	// is already connected.
 	Add(ctx context.Context, n Number, sealedToken []byte) error
+	// Reconnect replaces the disconnected number of n.OrganizationID with
+	// n and its sealed access token. It returns ErrAlreadyConnected when
+	// the business has no disconnected number, and ErrNumberTaken when
+	// another business connected n.
+	Reconnect(ctx context.Context, n Number, sealedToken []byte) error
+	// ApplyReport applies to org's number what Meta reported, unless a
+	// newer report or connection was already applied. changed is true when
+	// the number went from connected to disconnected or back.
+	ApplyReport(ctx context.Context, org uuid.UUID, r StateReport) (changed bool, err error)
+	// RecordEcho keeps at as the time the phone of org's number last sent
+	// a message, unless it already has a later one.
+	RecordEcho(ctx context.Context, org uuid.UUID, at time.Time) error
 }
 
 // ErrMetaRejected is returned when Meta refuses a request: an expired or

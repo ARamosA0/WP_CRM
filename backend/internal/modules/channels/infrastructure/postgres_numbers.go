@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,20 @@ func (r *PostgresNumbers) OwnerOf(ctx context.Context, phoneNumberID string) (uu
 	return *org, true, nil
 }
 
+// OwnersOfAccount implements domain.NumberOwners through
+// channels_account_owners, which RLS does not limit (migration 00014).
+func (r *PostgresNumbers) OwnersOfAccount(ctx context.Context, wabaID string) ([]uuid.UUID, error) {
+	rows, err := r.m.Q(ctx).Query(ctx, `SELECT channels_account_owners($1)`, wabaID)
+	if err != nil {
+		return nil, fmt.Errorf("buscar los negocios de la cuenta: %w", err)
+	}
+	orgs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("buscar los negocios de la cuenta: %w", err)
+	}
+	return orgs, nil
+}
+
 // Constraints of channels_whatsapp_numbers (migration 00009).
 const (
 	numbersPkey          = "channels_whatsapp_numbers_pkey"
@@ -52,11 +67,8 @@ func NewPostgresNumbers(m *database.TxManager) *PostgresNumbers {
 
 // Get implements domain.NumberRepository.
 func (r *PostgresNumbers) Get(ctx context.Context, org uuid.UUID) (domain.Number, bool, error) {
-	n := domain.Number{OrganizationID: org}
-	err := r.m.Q(ctx).QueryRow(ctx, `
-		SELECT waba_id, phone_number_id, display_phone_number, verified_name, connected_at
-		FROM channels_whatsapp_numbers WHERE organization_id = $1`, org).
-		Scan(&n.WABAID, &n.PhoneNumberID, &n.DisplayPhoneNumber, &n.VerifiedName, &n.ConnectedAt)
+	n, err := scanNumber(r.m.Q(ctx).QueryRow(ctx, `
+		SELECT `+numberColumns+` FROM channels_whatsapp_numbers WHERE organization_id = $1`, org))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Number{}, false, nil
 	}
@@ -66,13 +78,95 @@ func (r *PostgresNumbers) Get(ctx context.Context, org uuid.UUID) (domain.Number
 	return n, true, nil
 }
 
-// Add implements domain.NumberRepository.
+// numberColumns are the columns scanNumber reads, in its order.
+const numberColumns = `organization_id, waba_id, phone_number_id, display_phone_number, verified_name, connected_at,
+	disconnected_at, coalesce(disconnect_reason, ''), last_echo_at`
+
+func scanNumber(row pgx.Row) (domain.Number, error) {
+	var n domain.Number
+	var disconnectedAt, lastEchoAt *time.Time
+	err := row.Scan(&n.OrganizationID, &n.WABAID, &n.PhoneNumberID, &n.DisplayPhoneNumber, &n.VerifiedName, &n.ConnectedAt,
+		&disconnectedAt, &n.DisconnectReason, &lastEchoAt)
+	if disconnectedAt != nil {
+		n.DisconnectedAt = *disconnectedAt
+	}
+	if lastEchoAt != nil {
+		n.LastEchoAt = *lastEchoAt
+	}
+	return n, err
+}
+
+// Add implements domain.NumberRepository. A report of Meta older than the
+// connection is about an earlier one: state_reported_at keeps it out.
 func (r *PostgresNumbers) Add(ctx context.Context, n domain.Number, sealedToken []byte) error {
 	_, err := r.m.Q(ctx).Exec(ctx, `
 		INSERT INTO channels_whatsapp_numbers
-		  (organization_id, waba_id, phone_number_id, display_phone_number, verified_name, access_token, connected_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		  (organization_id, waba_id, phone_number_id, display_phone_number, verified_name, access_token, connected_at,
+		   state_reported_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
 		n.OrganizationID, n.WABAID, n.PhoneNumberID, n.DisplayPhoneNumber, n.VerifiedName, sealedToken, n.ConnectedAt)
+	return numberWriteError(err, "guardar el número de WhatsApp")
+}
+
+// Reconnect implements domain.NumberRepository.
+func (r *PostgresNumbers) Reconnect(ctx context.Context, n domain.Number, sealedToken []byte) error {
+	tag, err := r.m.Q(ctx).Exec(ctx, `
+		UPDATE channels_whatsapp_numbers SET
+		  waba_id = $2, phone_number_id = $3, display_phone_number = $4, verified_name = $5, access_token = $6,
+		  connected_at = $7, state_reported_at = $7, disconnected_at = NULL, disconnect_reason = NULL
+		WHERE organization_id = $1 AND disconnected_at IS NOT NULL`,
+		n.OrganizationID, n.WABAID, n.PhoneNumberID, n.DisplayPhoneNumber, n.VerifiedName, sealedToken, n.ConnectedAt)
+	if err := numberWriteError(err, "reconectar el número de WhatsApp"); err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrAlreadyConnected
+	}
+	return nil
+}
+
+// ApplyReport implements domain.NumberRepository. A number already
+// disconnected keeps the time and reason of its first disconnection, and
+// one connected again counts as connected since the report.
+func (r *PostgresNumbers) ApplyReport(ctx context.Context, org uuid.UUID, rep domain.StateReport) (bool, error) {
+	var wasDisconnected, isDisconnected bool
+	err := r.m.Q(ctx).QueryRow(ctx, `
+		WITH old AS (
+		  SELECT organization_id, disconnected_at IS NOT NULL AS was_disconnected
+		  FROM channels_whatsapp_numbers WHERE organization_id = $1 FOR UPDATE
+		)
+		UPDATE channels_whatsapp_numbers n SET
+		  disconnected_at   = CASE WHEN $2 THEN NULL ELSE coalesce(n.disconnected_at, $4) END,
+		  disconnect_reason = CASE WHEN $2 THEN NULL ELSE coalesce(n.disconnect_reason, $3) END,
+		  connected_at      = CASE WHEN $2 AND old.was_disconnected THEN $4 ELSE n.connected_at END,
+		  state_reported_at = $4
+		FROM old
+		WHERE n.organization_id = old.organization_id
+		  AND (n.state_reported_at IS NULL OR n.state_reported_at <= $4)
+		RETURNING old.was_disconnected, n.disconnected_at IS NOT NULL`,
+		org, rep.Connected, rep.Reason, rep.At).Scan(&wasDisconnected, &isDisconnected)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("aplicar el estado de la conexión: %w", err)
+	}
+	return wasDisconnected != isDisconnected, nil
+}
+
+// RecordEcho implements domain.NumberRepository.
+func (r *PostgresNumbers) RecordEcho(ctx context.Context, org uuid.UUID, at time.Time) error {
+	if _, err := r.m.Q(ctx).Exec(ctx, `
+		UPDATE channels_whatsapp_numbers SET last_echo_at = greatest(last_echo_at, $2)
+		WHERE organization_id = $1`, org, at); err != nil {
+		return fmt.Errorf("guardar el eco del celular: %w", err)
+	}
+	return nil
+}
+
+// numberWriteError turns the unique violations of channels_whatsapp_numbers
+// into the errors of the domain.
+func numberWriteError(err error, what string) error {
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 		switch pgErr.ConstraintName {
 		case numbersPkey:
@@ -82,7 +176,7 @@ func (r *PostgresNumbers) Add(ctx context.Context, n domain.Number, sealedToken 
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("guardar el número de WhatsApp: %w", err)
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	return nil
 }

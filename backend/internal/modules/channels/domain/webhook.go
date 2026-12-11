@@ -24,4 +24,7 @@ type NumberOwners interface {
 	// OwnerOf returns the business that connected phoneNumberID; ok is
 	// false when none did.
 	OwnerOf(ctx context.Context, phoneNumberID string) (org uuid.UUID, ok bool, err error)
+	// OwnersOfAccount returns the businesses that connected a number of
+	// the WhatsApp Business Account wabaID.
+	OwnersOfAccount(ctx context.Context, wabaID string) ([]uuid.UUID, error)
 }

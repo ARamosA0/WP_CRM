@@ -16,6 +16,21 @@ import (
 // are handled in order.
 const EventReceived = "mensaje.recibido"
 
+// EventPhoneEcho is published by channels, for the business that owns the
+// number, for each message the business sent from the WhatsApp Business
+// app of its phone (an echo).
+const EventPhoneEcho = "mensaje.eco_celular"
+
+// PhoneEcho is the payload of EventPhoneEcho.
+type PhoneEcho struct {
+	// WAMID is the id WhatsApp gave the message.
+	WAMID string `json:"wamid"`
+	// PhoneNumberID is the business number that sent it.
+	PhoneNumberID string `json:"phone_number_id"`
+	// SentAt is when it was sent, never later than when it reached NIMBRA.
+	SentAt time.Time `json:"sent_at"`
+}
+
 // Received is the payload of EventReceived.
 type Received struct {
 	// WAMID is the id WhatsApp gave the message; it identifies it when Meta
