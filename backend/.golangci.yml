@@ -10,3 +10,18 @@ linters:
     - unused
     - gosec
     - revive
+  exclusions:
+    rules:
+      # The adversarial tests (docs/process/adversarial-testing.md) are
+      # written by another agent, and nobody changes them without asking
+      # the product owner. They hold hostile input on purpose: bidirectional
+      # and zero-width characters (G116, ST1018). G602 misreads an index
+      # checked before, and unused flags helpers left from their attacks.
+      - path: tests/adversarial/
+        linters: [gosec]
+        text: "G116|G602"
+      - path: tests/adversarial/
+        linters: [staticcheck]
+        text: "ST1018"
+      - path: tests/adversarial/
+        linters: [unused]

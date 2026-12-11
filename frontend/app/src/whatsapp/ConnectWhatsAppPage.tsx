@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { Letrero, Section } from '../shell/Letrero'
-import { fetchSetup, useConnect, useConnection, type Connection } from './api'
+import { fetchSetup, isAlreadyConnected, useConnect, useConnection, type Connection } from './api'
 import { loadSdk, runSignup } from './embeddedSignup'
 
 const primary = 'min-h-12 rounded-control bg-anil px-5 text-base font-bold text-blanco disabled:opacity-70'
@@ -21,7 +21,9 @@ export function ConnectWhatsAppPage() {
     <>
       <Letrero title="WhatsApp" />
       <Section>
-        {connection.data?.connected ? (
+        {connection.data?.disconnected ? (
+          <Reconnect connection={connection.data} />
+        ) : connection.data?.connected ? (
           <Connected connection={connection.data} />
         ) : connection.isPending ? (
           <p className="text-gris">Revisando tu WhatsApp…</p>
@@ -73,7 +75,9 @@ function Guide({ onReady }: { onReady: () => void }) {
   )
 }
 
-function Connect() {
+// useSignup runs Embedded Signup and sends its result to the API, which
+// connects the number, or connects it again when Meta disconnected it.
+function useSignup() {
   const connect = useConnect()
   const [working, setWorking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -99,29 +103,65 @@ function Connect() {
         ...(result.phoneNumberId ? { phone_number_id: result.phoneNumberId } : {}),
       })
     } catch (err) {
+      // useConnect shows the number as it is now.
+      if (isAlreadyConnected(err)) return
       setProblem(err instanceof ApiError && err.code !== 'internal' && err.code !== 'network' ? err.message : FAILED)
     } finally {
       setWorking(false)
     }
   }
 
+  return { start, working, problem }
+}
+
+// SignupButton is the button that opens Embedded Signup, with what went
+// wrong above it and what to do while the window of Meta is open below it.
+function SignupButton({ label }: { label: string }) {
+  const { start, working, problem } = useSignup()
   return (
-    <div className="rounded-hoja bg-blanco px-5 py-6">
-      <h2 className="text-lg font-bold">Conecta tu WhatsApp Business</h2>
-      <p className="mt-1 text-gris">
-        Se abre una ventana de Meta. Elige tu negocio y tu número, y confirma en tu celular cuando WhatsApp te lo pida.
-      </p>
+    <>
       <div role="alert" className="empty:hidden">
         {problem && <p className="mt-4 text-rojo">{problem}</p>}
       </div>
       <button type="button" className={`${primary} mt-5 w-full`} onClick={start} disabled={working}>
-        Conectar WhatsApp
+        {label}
       </button>
       {working && (
         <p className="mt-3 text-gris" aria-live="polite">
           Termina los pasos en la ventana de Meta…
         </p>
       )}
+    </>
+  )
+}
+
+function Connect() {
+  return (
+    <div className="rounded-hoja bg-blanco px-5 py-6">
+      <h2 className="text-lg font-bold">Conecta tu WhatsApp Business</h2>
+      <p className="mt-1 text-gris">
+        Se abre una ventana de Meta. Elige tu negocio y tu número, y confirma en tu celular cuando WhatsApp te lo pida.
+      </p>
+      <SignupButton label="Conectar WhatsApp" />
+    </div>
+  )
+}
+
+// Reconnect is the page while Meta has the number disconnected: the same
+// Embedded Signup connects it again, and nothing of the business is lost.
+function Reconnect({ connection }: { connection: Connection }) {
+  return (
+    <div className="rounded-hoja border-l-4 border-chicha bg-blanco px-5 py-6">
+      <h2 className="text-lg font-bold text-chicha">Tu WhatsApp se desconectó</h2>
+      <p className="mt-1 text-xl font-bold">{connection.display_phone_number}</p>
+      <p className="mt-3">
+        Mientras siga desconectado, los mensajes de tus clientes no llegan a NIMBRA. Tus clientes y tus chats siguen
+        aquí.
+      </p>
+      <p className="mt-3 text-gris">
+        Se abre una ventana de Meta. Elige tu número y confirma en tu celular cuando WhatsApp te lo pida.
+      </p>
+      <SignupButton label="Reconectar" />
     </div>
   )
 }

@@ -117,6 +117,22 @@ func (r *PostgresRepository) MembershipsOfUser(ctx context.Context, userID uuid.
 	return ms, nil
 }
 
+// OwnerIDs returns the users who own the business id, the first one
+// first. It runs in a transaction scoped to that business: row level
+// security limits it to the organization of the transaction.
+func (r *PostgresRepository) OwnerIDs(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.m.Q(ctx).Query(ctx,
+		`select user_id from memberships where organization_id = $1 and role = 'owner' order by created_at`, id)
+	if err != nil {
+		return nil, fmt.Errorf("leer los dueños del negocio %s: %w", id, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("leer los dueños del negocio %s: %w", id, err)
+	}
+	return ids, nil
+}
+
 func errNotFound() error {
 	return apperr.NotFound("organization.not_found", "No encontramos el negocio.")
 }

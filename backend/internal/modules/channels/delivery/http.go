@@ -39,15 +39,25 @@ type handlers struct {
 }
 
 // connectionJSON is the WhatsApp connection of a business. A business
-// without a number is {"connected":false}.
+// without a number is {"connected":false}. Disconnected is true when Meta
+// disconnected the number, and PhoneIdle when its phone has gone 10 days
+// without sending a message.
 type connectionJSON struct {
 	Connected          bool   `json:"connected"`
 	DisplayPhoneNumber string `json:"display_phone_number,omitempty"`
 	VerifiedName       string `json:"verified_name,omitempty"`
+	Disconnected       bool   `json:"disconnected,omitempty"`
+	PhoneIdle          bool   `json:"phone_idle,omitempty"`
 }
 
-func toJSON(n domain.Number) connectionJSON {
-	return connectionJSON{Connected: true, DisplayPhoneNumber: n.DisplayPhoneNumber, VerifiedName: n.VerifiedName}
+func (h handlers) toJSON(n domain.Number) connectionJSON {
+	return connectionJSON{
+		Connected:          true,
+		DisplayPhoneNumber: n.DisplayPhoneNumber,
+		VerifiedName:       n.VerifiedName,
+		Disconnected:       n.Disconnected(),
+		PhoneIdle:          h.conn.PhoneIdle(n),
+	}
 }
 
 func (h handlers) status(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +75,7 @@ func (h handlers) status(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, http.StatusOK, connectionJSON{})
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, toJSON(n))
+	httpserver.WriteJSON(w, http.StatusOK, h.toJSON(n))
 }
 
 type connectRequest struct {
@@ -92,7 +102,7 @@ func (h handlers) connect(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, nil, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, toJSON(n))
+	httpserver.WriteJSON(w, http.StatusOK, h.toJSON(n))
 }
 
 // errNoSession is returned, like in organizations, when a route runs

@@ -307,7 +307,11 @@ paths:
       description: |
         Solo el dueño. Canjea el código de Embedded Signup por el token del
         negocio (que se guarda cifrado), lee el número y suscribe la app a
-        sus webhooks. Un negocio tiene un solo número.
+        sus webhooks. Un negocio tiene un solo número: si Meta lo
+        desconectó, esto lo reconecta, con el mismo número u otro, y sus
+        clientes y chats se quedan. Si Meta lo reconecta mientras el dueño
+        pasa por Embedded Signup, se queda el número y el token que el
+        dueño acaba de elegir.
       tags: [whatsapp]
       security:
         - session: []
@@ -346,9 +350,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: |
-            El negocio ya tiene un número (`channels.already_connected`) o
-            el número ya está conectado a otro negocio
-            (`channels.number_taken`).
+            El negocio ya tiene un número conectado, o alguien lo reconectó
+            mientras tanto (`channels.already_connected`), o el número ya
+            está conectado a otro negocio (`channels.number_taken`).
           content:
             application/json:
               schema:
@@ -703,6 +707,18 @@ components:
         verified_name:
           type: string
           description: Nombre del negocio verificado por Meta. Solo si está conectado.
+        disconnected:
+          type: boolean
+          description: |
+            Meta desconectó el número (por ejemplo, WhatsApp Business pasó
+            unos 14 días sin abrirse en el celular). Se reconecta con
+            `POST /api/channels/whatsapp/connect`. Ausente si está conectado.
+        phone_idle:
+          type: boolean
+          description: |
+            El celular lleva 10 días o más sin enviar mensajes desde que se
+            conectó el número: hay que abrir WhatsApp Business para que Meta
+            no lo desconecte. Ausente si no es así o si está desconectado.
     WhatsAppConnectRequest:
       type: object
       additionalProperties: false

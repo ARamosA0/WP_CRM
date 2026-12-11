@@ -28,7 +28,16 @@ export function WhatsAppStatus() {
   if (!data) return null
   return (
     <div className="mb-5 rounded-hoja bg-blanco px-5 py-6">
-      {data.connected ? (
+      {data.disconnected ? (
+        <>
+          <p className="font-bold text-chicha">WhatsApp desconectado</p>
+          <p className="mt-1 text-lg font-bold">{data.display_phone_number}</p>
+          <p className="mt-1 text-gris">Los mensajes de tus clientes no llegan a NIMBRA hasta que lo reconectes.</p>
+          <Link to="/mas/whatsapp" className={`${link} mt-4`}>
+            Reconectar
+          </Link>
+        </>
+      ) : data.connected ? (
         <>
           <p className="font-bold text-verde">WhatsApp conectado</p>
           <p className="mt-1 text-lg font-bold">{data.display_phone_number}</p>
